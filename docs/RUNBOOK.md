@@ -31,12 +31,21 @@ How the registry is read (`delta --registry auto|geometry`, default `auto`; ledg
 
 Buffer plots are not analysed: whole buffer = rice. Parcel plots get water / building / canopy cuts.
 
+## What a run reports (summary and manifest)
+`delta` prints `{"summary": {...}, "provinces": [...]}` (an older pipeline printed just the list; the Dagster step reads both). The summary says what the run used and did,
+like drought's `season_daily` summary / `manifest.json`: `version` (engine id) + `version_tag` + `engine_sha256`, `pipeline_commit`, `ran_on`, `as_of` (Asia/Bangkok date),
+`started_at` / `finished_at` / `seconds`, `inputs` (NDWI years and the newest file time of the building / water / canopy layers: the masks are only as fresh as these),
+`registry_mode`, `plan_only`, `apply_requested`, `db` (access, service host, table), counts (`provinces_total`, `processed`, `up_to_date`, `failed`, `plots_total`, `new`,
+`changed`, `removed`, `to_process`, `dropped_by_engine`, `repaired_invalid_geometry`), `db_rows_written`, `db_pending`. The same summary plus the provinces worth a look is
+written to `<root>/_state/<year>/manifests/<yyyymmdd_HHMMSS>.json`. `scripts/rnr_delta_host.sh` passes `RNR_GIT_SHA` and `RNR_HOST_NAME` (the image has no git).
+
 ## Where the records are
 | What | Where |
 |---|---|
 | Run ledger (date, engine, counts, status per province) | `<root>/_state/runs.jsonl` |
 | Per-plot state (hash, type, `processed_at`, engine family, `in_output`) | `<root>/_state/<year>/<slug>.parquet` |
 | Plan of each delta run | `<root>/_state/<year>/plans/` |
+| Summary of each delta run (version, inputs, counts) | `<root>/_state/<year>/manifests/` |
 | DB hand-over still owed (gate closed, dry-run, DB error) | `<root>/_state/<year>/<slug>.dbpending.json`; the next `delta --apply` sends it even if nothing else changed |
 | Run logs | `logs/` |
 | Timing stats for budgets | `logs/runtime_stats.jsonl` (full runs only) |

@@ -1,3 +1,4 @@
+import datetime as dt_mod
 import json
 from pathlib import Path
 
@@ -470,3 +471,73 @@ def test_every_discovered_province_has_a_thai_name():
     assert thai_name("Ang Thong") == "อ่างทอง" and thai_name("NAKHON_RATCHASIMA") == "นครราชสีมา" and thai_name("Si Sa Ket") == "ศรีสะเกษ"
     with pytest.raises(KeyError):
         thai_name("Atlantis")
+
+
+# ---------------------------------------------------------------- run summary + manifest
+def _results():
+    return [{"province": "A", "status": "success", "new": 2, "changed": 3, "removed": 1, "unchanged": 10, "to_process": 5,
+             "registry_mode": "fingerprint", "seconds": 12.0, "dropped_by_engine": 1, "repaired_invalid_geometry": 1,
+             "db": {"applied": True, "written": 5}},
+            {"province": "B", "status": "unchanged", "new": 0, "changed": 0, "removed": 0, "unchanged": 90, "to_process": 0, "registry_mode": "fingerprint"},
+            {"province": "C", "status": "failed", "detail": "boom", "registry_mode": "geometry", "db_pending": 4}]
+
+
+def test_summary_says_what_ran_and_what_it_did(tmp_path, monkeypatch):
+    from rnr_pipeline import summary
+    monkeypatch.setenv("RNR_GIT_SHA", "abc1234"); monkeypatch.setenv("RNR_HOST_NAME", "odc-dev-13")
+    monkeypatch.setenv("COMMON_DB_API_BASE_URL", "http://user:secret@172.23.68.71:3001/x")
+    layer = tmp_path / "layer"; layer.mkdir(); (layer / "f.gpkg").write_text("x")
+    cfg = Config(building_grid_folder=str(layer), water_grid_folder=None, canopy_grid_folder=str(tmp_path / "missing"))
+    eng = get_engine(Config(engine="v2.4_local"))
+    s = summary.build_summary(cfg, eng, 2026, _results(), plan_only=False, apply_requested=True, db_access="service", jobs=3,
+                              started=1_797_000_000.0, finished=1_797_000_030.0)
+    assert s["version"] == "v2.4_local" and s["version_tag"] and len(s["engine_sha256"]) == 64
+    assert s["pipeline_commit"] == "abc1234" and s["ran_on"] == "odc-dev-13" and s["jobs"] == 3 and s["seconds"] == 30
+    assert (s["provinces_total"], s["processed"], s["up_to_date"], s["failed"]) == (3, 1, 1, ["C"])
+    assert (s["new"], s["changed"], s["removed"], s["plots_total"], s["to_process"]) == (2, 3, 1, 105, 5)
+    assert (s["db_rows_written"], s["db_pending"], s["repaired_invalid_geometry"], s["dropped_by_engine"]) == (5, 4, 1, 1)
+    assert s["registry_mode"] == {"fingerprint": 2, "geometry": 1} and s["apply_requested"] is True and s["plan_only"] is False
+    assert s["as_of"] == "2026-12-11" and s["started_at"] == "2026-12-11T21:40:00+07:00"
+    assert s["db"] == {"access": "service", "service": "172.23.68.71:3001", "table": "rice_insurance.rnr"}      # no credentials
+    assert "secret" not in json.dumps(s)
+    assert s["inputs"]["building"]["files"] == 1 and s["inputs"]["building"]["newest_file"] and s["inputs"]["water"] is None
+    assert s["inputs"]["canopy"]["newest_file"] is None and s["inputs"]["ndwi_years"] == [2022, 2023, 2024]
+
+
+def test_only_provinces_worth_a_look_are_listed_and_the_manifest_is_written(tmp_path):
+    from rnr_pipeline import summary
+    got = summary.noteworthy(_results())
+    assert [r["province"] for r in got] == ["A", "C"] and got[0]["db_written"] == 5 and got[1]["detail"] == "boom"
+    eng = get_engine(Config(engine="v2.4_local"))
+    s = summary.build_summary(Config(), eng, 2026, _results(), plan_only=True, apply_requested=False, db_access="direct", jobs=1,
+                              started=1_797_000_000.0, finished=1_797_000_001.0)
+    p = summary.write_manifest(tmp_path, 2026, s, _results())
+    assert p.parent == tmp_path / "_state" / "2026" / "manifests" and p.suffix == ".json"
+    d = json.loads(p.read_text())
+    assert d["summary"]["plan_only"] is True and [r["province"] for r in d["provinces"]] == ["A", "C"]
+
+
+def test_repaired_count_is_read_from_the_engine_log(tmp_path):
+    from rnr_pipeline import summary
+    log = tmp_path / "e.log"; log.write_text('x\n "repaired_invalid_geometry": {\n  "count": 3,\n  "ids": []\n },')
+    assert summary.repaired_from_log(log) == 3 and summary.repaired_from_log(tmp_path / "none.log") == 0 and summary.repaired_from_log(None) == 0
+
+
+def test_delta_prints_summary_and_provinces_and_writes_the_manifest(tmp_path, monkeypatch, capsys):
+    from rnr_pipeline import cli
+    monkeypatch.setattr(delta, "run_delta", lambda cfg, pr, year, **kw: {"province": pr, "year": year, "status": "unchanged", "new": 0,
+                        "changed": 0, "removed": 0, "unchanged": 7, "to_process": 0, "registry_mode": "fingerprint"})
+    rc = cli.main(["--output-root", str(tmp_path / "out"), "delta", "--year", "2026", "--provinces", "Phuket", "Ranong", "--plan-only"])
+    out = json.loads(capsys.readouterr().out)
+    assert rc == 0 and set(out) == {"summary", "provinces"} and [p["province"] for p in out["provinces"]] == ["Phuket", "Ranong"]
+    s = out["summary"]
+    assert s["provinces_total"] == 2 and s["plan_only"] is True and s["unchanged"] == 14 and Path(s["manifest"]).exists()
+
+
+def test_as_of_follows_the_bangkok_date_not_the_containers_utc_date():
+    from rnr_pipeline import summary
+    eng = get_engine(Config(engine="v2.4_local"))
+    # 2026-12-15 20:30 UTC is already 2026-12-16 03:30 in Bangkok
+    t = dt_mod.datetime(2026, 12, 15, 20, 30, tzinfo=dt_mod.timezone.utc).timestamp()
+    s = summary.build_summary(Config(), eng, 2026, _results(), plan_only=False, apply_requested=False, db_access="direct", jobs=1, started=t, finished=t + 5)
+    assert s["as_of"] == "2026-12-16" and s["started_at"].startswith("2026-12-16T03:30")

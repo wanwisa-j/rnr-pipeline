@@ -51,6 +51,7 @@ from .engines import get_engine
 from .lock import Locked, run_lock
 from .naming import province_slug
 from .provinces import thai_name
+from .summary import repaired_from_log
 from .sync import sync_file
 from .validate import ValidationError, read_output, validate_frame
 
@@ -452,6 +453,7 @@ def run_delta(cfg: Config, province: str, year: int, *, plan_only: bool = False,
                 if r.status != "success":
                     return {**res, "status": "failed", "detail": r.detail, "log": r.log, "work": str(work)}
                 res["log"] = r.log
+                res["repaired_invalid_geometry"] = repaired_from_log(r.log)
 
             drop = set(plan.changed) | set(plan.removed) | set(plan.new)
             existing = None if plan.full_rebuild else (main_out if main_out.exists() else None)

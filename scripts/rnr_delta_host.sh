@@ -23,6 +23,8 @@ MEM="${RNR_MEM:-32g}"
 ARGS=(--rm --network host --cpus "$CPUS" --memory "$MEM" --cpu-shares 256
       --user "$(id -u):$(id -g)" -e HOME=/tmp -e PYTHONPATH=/workspaces/rnr-pipeline/src
       -v "$REPO":/workspaces/rnr-pipeline -v /fs2:/fs2:ro -v /fs6:/fs6:ro -v /fs8:/fs8 -w /workspaces/rnr-pipeline)
+# provenance for the run summary / manifest (the image has no git): what code, on which host
+ARGS+=(-e "RNR_GIT_SHA=$(git -C "$REPO" rev-parse --short HEAD 2>/dev/null || true)" -e "RNR_HOST_NAME=$(hostname)")
 [ -f .env ] && ARGS+=(--env-file .env)
 [ -n "${RNR_ALLOW_DB_WRITE+x}" ] && ARGS+=(-e RNR_ALLOW_DB_WRITE)
 [ -n "${COMMON_DB_API_BASE_URL+x}" ] && ARGS+=(-e COMMON_DB_API_BASE_URL)

@@ -169,8 +169,10 @@ def main(argv=None) -> int:
                 results.append(r.__dict__)
                 rc |= r.status in ("failed", "locked")
     elif args.cmd == "delta":
+        import time as _time
         from concurrent.futures import ThreadPoolExecutor, as_completed
         from .delta import run_delta
+        t_delta = _time.time()
         db = _open_db(args)
 
         def _d(pr_):
@@ -225,6 +227,18 @@ def main(argv=None) -> int:
     if args.cmd in ("run", "delta", "sync-db", "all") and not getattr(args, "dry_run", False):
         from . import ledger
         ledger.append(cfg.output_root, args.cmd, get_engine(cfg).id, results, apply_db=getattr(args, "apply", False))
+    if args.cmd == "delta":                                   # {"summary": what this run used and did, "provinces": [...]}
+        import time as _time
+        from . import summary as _summary
+        summ = _summary.build_summary(cfg, get_engine(cfg), args.year, results, plan_only=args.plan_only, apply_requested=args.apply,
+                                      db_access=args.db_access, jobs=args.jobs, started=t_delta, finished=_time.time())
+        try:
+            summ["manifest"] = str(_summary.write_manifest(cfg.output_root, args.year, summ, results))
+        except OSError as exc:                                # the manifest is a record, never a reason to fail the run
+            summ["manifest"] = None
+            print(f"manifest not written: {exc}", file=sys.stderr)
+        print(json.dumps({"summary": summ, "provinces": results}, indent=2, default=str))
+        return int(rc)
     print(json.dumps(results, indent=2, default=str))
     return int(rc)
 
