@@ -1,0 +1,95 @@
+"""Thai province name (as stored in rice_insurance.agriculturist_registration.province_name) by API name.
+
+Copied from drought-insurance/scripts/provinces.py (PROVINCE_MAP, 77 provinces). The generic registrations resource filters by
+the THAI name; the stream endpoint and our own province names use the API name (uppercase English, no spaces).
+"""
+from __future__ import annotations
+
+API_TO_THAI: dict[str, str] = {
+    "AMNATCHAROEN": "อำนาจเจริญ",
+    "ANGTHONG": "อ่างทอง",
+    "BANGKOK": "กรุงเทพมหานคร",
+    "BUENGKAN": "บึงกาฬ",
+    "BURIRAM": "บุรีรัมย์",
+    "CHACHOENGSAO": "ฉะเชิงเทรา",
+    "CHAINAT": "ชัยนาท",
+    "CHAIYAPHUM": "ชัยภูมิ",
+    "CHANTHABURI": "จันทบุรี",
+    "CHIANGMAI": "เชียงใหม่",
+    "CHIANGRAI": "เชียงราย",
+    "CHONBURI": "ชลบุรี",
+    "CHUMPHON": "ชุมพร",
+    "KALASIN": "กาฬสินธุ์",
+    "KAMPHAENGPHET": "กำแพงเพชร",
+    "KANCHANABURI": "กาญจนบุรี",
+    "KHONKAEN": "ขอนแก่น",
+    "KRABI": "กระบี่",
+    "LAMPANG": "ลำปาง",
+    "LAMPHUN": "ลำพูน",
+    "LOEI": "เลย",
+    "LOPBURI": "ลพบุรี",
+    "MAEHONGSON": "แม่ฮ่องสอน",
+    "MAHASARAKHAM": "มหาสารคาม",
+    "MUKDAHAN": "มุกดาหาร",
+    "NAKHONNAYOK": "นครนายก",
+    "NAKHONPATHOM": "นครปฐม",
+    "NAKHONPHANOM": "นครพนม",
+    "NAKHONRATCHASIMA": "นครราชสีมา",
+    "NAKHONSAWAN": "นครสวรรค์",
+    "NAKHONSITHAMMARAT": "นครศรีธรรมราช",
+    "NAN": "น่าน",
+    "NARATHIWAT": "นราธิวาส",
+    "NONGBUALAMPHU": "หนองบัวลำภู",
+    "NONGKHAI": "หนองคาย",
+    "NONTHABURI": "นนทบุรี",
+    "PATHUMTHANI": "ปทุมธานี",
+    "PATTANI": "ปัตตานี",
+    "PHANGNGA": "พังงา",
+    "PHATTHALUNG": "พัทลุง",
+    "PHAYAO": "พะเยา",
+    "PHETCHABUN": "เพชรบูรณ์",
+    "PHETCHABURI": "เพชรบุรี",
+    "PHICHIT": "พิจิตร",
+    "PHITSANULOK": "พิษณุโลก",
+    "PHRAE": "แพร่",
+    "PHRANAKHONSIAYUTTHAYA": "พระนครศรีอยุธยา",
+    "PHUKET": "ภูเก็ต",
+    "PRACHINBURI": "ปราจีนบุรี",
+    "PRACHUAPKHIRIKHAN": "ประจวบคีรีขันธ์",
+    "RANONG": "ระนอง",
+    "RATCHABURI": "ราชบุรี",
+    "RAYONG": "ระยอง",
+    "ROIET": "ร้อยเอ็ด",
+    "SAKAEO": "สระแก้ว",
+    "SAKONNAKHON": "สกลนคร",
+    "SAMUTPRAKAN": "สมุทรปราการ",
+    "SAMUTSAKHON": "สมุทรสาคร",
+    "SAMUTSONGKHRAM": "สมุทรสงคราม",
+    "SARABURI": "สระบุรี",
+    "SATUN": "สตูล",
+    "SINGBURI": "สิงห์บุรี",
+    "SISAKET": "ศรีสะเกษ",
+    "SONGKHLA": "สงขลา",
+    "SUKHOTHAI": "สุโขทัย",
+    "SUPHANBURI": "สุพรรณบุรี",
+    "SURATTHANI": "สุราษฎร์ธานี",
+    "SURIN": "สุรินทร์",
+    "TAK": "ตาก",
+    "TRANG": "ตรัง",
+    "TRAT": "ตราด",
+    "UBONRATCHATHANI": "อุบลราชธานี",
+    "UDONTHANI": "อุดรธานี",
+    "UTHAITHANI": "อุทัยธานี",
+    "UTTARADIT": "อุตรดิตถ์",
+    "YALA": "ยะลา",
+    "YASOTHON": "ยโสธร",
+}
+
+
+def thai_name(province: str) -> str:
+    """Thai name for a province given as API name or as our display name ("Ang Thong", "ANG_THONG", ...)."""
+    key = "".join(ch for ch in province.upper() if ch.isalnum())
+    try:
+        return API_TO_THAI[key]
+    except KeyError:
+        raise KeyError(f"no Thai province name for {province!r}") from None

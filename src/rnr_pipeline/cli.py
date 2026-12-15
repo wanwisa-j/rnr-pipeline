@@ -106,6 +106,9 @@ def main(argv=None) -> int:
                    help="direct = --db-url / RNR_DB_URL; service = common-db-service (COMMON_DB_API_BASE_URL)")
     p.add_argument("--apply", action="store_true")
     p.add_argument("--keep-work", action="store_true", help="keep the temporary delta folder (_delta/)")
+    p.add_argument("--registry", choices=["auto", "geometry"], default=os.environ.get("RNR_REGISTRY_MODE", "auto"),
+                   help="auto = fingerprint read (area + centroid from the server, geometry only for new/changed plots) once the "
+                        "state is seeded, else the full geometry read; geometry = always the full geometry read (full check)")
     p = sub.add_parser("all", help="run -> validate -> sync (dry-run DB unless --apply)")
     common(p)
     p.add_argument("--force", action="store_true")
@@ -173,7 +176,8 @@ def main(argv=None) -> int:
         def _d(pr_):
             try:
                 return run_delta(cfg, pr_, args.year, plan_only=args.plan_only, db=db, apply_db=args.apply,
-                                 allow_prod_output=args.allow_prod_output, parallel_jobs=args.jobs, keep_work=args.keep_work)
+                                 allow_prod_output=args.allow_prod_output, parallel_jobs=args.jobs, keep_work=args.keep_work,
+                                 registry_mode=args.registry)
             except Exception as exc:                          # one province must not stop the others
                 return {"province": pr_, "year": args.year, "status": "failed", "detail": f"{type(exc).__name__}: {exc}"}
         with ThreadPoolExecutor(max_workers=max(args.jobs, 1)) as ex:

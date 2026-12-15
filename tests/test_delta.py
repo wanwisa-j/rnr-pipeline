@@ -285,3 +285,188 @@ def test_province_list_falls_back_to_the_newest_earlier_export(monkeypatch, caps
     monkeypatch.setattr(cli, "discover_provinces", lambda d, y, cfg=None: [])
     with pytest.raises(SystemExit, match="no provinces found"):
         cli.discover_provinces_with_fallback("d", 2027, None)
+
+
+# ---------------------------------------------------------------- fingerprint read (2026-12-16)
+def fpreg(rows):
+    """registry from the fingerprint read: (id, type, area, clng, clat)"""
+    return pd.DataFrame(rows, columns=["activity_id", "geometry_type", "fp_area", "fp_clng", "fp_clat"])
+
+
+def fpst(rows, family="F"):
+    d = pd.DataFrame(rows, columns=["activity_id", "geometry_type", "fp_area", "fp_clng", "fp_clat"])
+    d["geom_hash"] = "h"; d["in_output"] = True; d["family"] = family; d["processed_at"] = "t"
+    return d
+
+
+def test_classify_by_fingerprint_sees_area_centroid_and_type_changes():
+    state = fpst([("1", "parcel", 1e-6, 100.0, 10.0), ("2", "buffer", 4e-7, 99.0, 9.0), ("3", "parcel", 2e-6, 98.0, 8.0),
+                  ("4", "parcel", 3e-6, 97.0, 7.0), ("5", "buffer", 1e-7, 96.0, 6.0)])
+    registry = fpreg([("1", "parcel", 1e-6 * (1 + 1e-12), 100.0 + 1e-12, 10.0),     # float noise: unchanged
+                      ("2", "buffer", 1.2e-7, 99.0, 9.0),                            # buffer resized: area moved
+                      ("3", "parcel", 2e-6, 98.0, 8.001),                            # same area, centroid moved
+                      ("4", "buffer", 3e-6, 97.0, 7.0),                              # parcel -> buffer
+                      ("6", "parcel", 5e-6, 95.0, 5.0)])                             # new; 5 left the registry
+    p = delta.classify(registry, state, "F")
+    assert (p.new, p.changed, p.removed, p.unchanged) == (["6"], ["2", "3", "4"], ["5"], 1)
+    assert "fingerprint" in p.reason
+
+
+def test_a_state_row_without_fingerprint_counts_as_changed_not_silently_unchanged():
+    state = fpst([("1", "parcel", np.nan, np.nan, np.nan)])
+    p = delta.classify(fpreg([("1", "parcel", 1e-6, 100.0, 10.0)]), state, "F")
+    assert p.changed == ["1"]
+
+
+def test_seed_fingerprints_fills_only_unchanged_rows():
+    state = fpst([("1", "parcel", np.nan, np.nan, np.nan), ("2", "parcel", np.nan, np.nan, np.nan),
+                  ("3", "parcel", 9e-6, 1.0, 1.0)])
+    registry = reg([("1", "parcel", "h"), ("2", "parcel", "CHANGED"), ("3", "parcel", "h")]).merge(
+        fpreg([("1", "parcel", 1e-6, 100.0, 10.0), ("2", "parcel", 2e-6, 101.0, 11.0), ("3", "parcel", 7e-6, 5.0, 5.0)])
+        [["activity_id", "fp_area", "fp_clng", "fp_clat"]], on="activity_id")
+    plan = delta.classify(registry, state, "F")
+    assert plan.changed == ["2"]
+    out, filled = delta.seed_fingerprints(state, registry, plan)
+    got = out.set_index("activity_id")
+    assert filled and got.loc["1", "fp_area"] == 1e-6 and np.isnan(got.loc["2", "fp_area"]) and got.loc["3", "fp_area"] == 9e-6
+
+
+class FakeSearch:
+    """common_db_client.CommonDbClient.search() double: serves fields-only rows or geometry rows."""
+    def __init__(self, rows): self.rows, self.calls = rows, []
+
+    def search(self, resource, filter=None, *, fields=None, page_size=10000):
+        self.calls.append((resource, dict(filter or {}), list(fields or [])))
+        ids = set((filter or {}).get("activity_ids") or [r["activity_id"] for r in self.rows])
+        for r in self.rows:
+            if r["activity_id"] in ids:
+                yield {k: v for k, v in r.items() if fields is None or k in fields}
+
+
+def _ewkb(g):
+    import shapely
+    return shapely.to_wkb(shapely.set_srid(g, 4326), hex=True, include_srid=True)
+
+
+def test_fetch_fingerprints_uses_the_thai_name_and_normalises():
+    c = FakeSearch([{"activity_id": "1", "geometry_type": "parcel", "area": 1e-6, "centroid_lng": 98.0, "centroid_lat": 9.0},
+                    {"activity_id": "2", "geometry_type": None, "area": 2e-6, "centroid_lng": 98.1, "centroid_lat": 9.1},
+                    {"activity_id": "3", "geometry_type": "parcel", "area": None, "centroid_lng": None, "centroid_lat": None}])
+    df = delta.fetch_fingerprints("Ranong", 2026, client=c)
+    assert c.calls[0][1] == {"year_ad": "2026", "province_name": "ระนอง"}
+    assert list(df.activity_id) == ["1", "2"] and list(df.geometry_type) == ["parcel", "buffer"]     # no shape dropped; not parcel = buffer
+    assert set(delta.FP_COLS) <= set(df.columns)
+    dup = FakeSearch([{"activity_id": "1", "geometry_type": "parcel", "area": 1.0, "centroid_lng": 1.0, "centroid_lat": 1.0}] * 2)
+    with pytest.raises(ValueError, match="more than once"):
+        delta.fetch_fingerprints("Ranong", 2026, client=dup)
+
+
+def test_fetch_geometries_decodes_rounds_and_chunks():
+    g = box(98.123456789012, 9.123456789012, 98.2, 9.2)
+    c = FakeSearch([{"activity_id": str(i), "geometry_type": "buffer" if i else "parcel", "geom": _ewkb(g)} for i in range(5)])
+    df = delta.fetch_geometries("Ranong", 2026, ["0", "1", "2", "3"], client=c, chunk=3)
+    assert [len(call[1]["activity_ids"]) for call in c.calls] == [3, 1]                 # chunked by ids
+    assert sorted(df.activity_id) == ["0", "1", "2", "3"] and df.set_index("activity_id").loc["0", "geometry_type"] == "parcel"
+    x0 = df.geometry.iloc[0].bounds[0]
+    assert x0 == round(98.123456789012, 9)                                                # rounded like the stream's GeoJSON
+
+
+def test_engine_cache_holds_only_the_requested_plots_in_the_engines_file_names(tmp_path):
+    geoms = pd.DataFrame({"activity_id": ["1", "2", "3"], "geometry_type": ["parcel", "buffer", "buffer"],
+                          "geometry": [box(0, 0, 1, 1), box(2, 2, 3, 3), box(4, 4, 5, 5)]})
+    seen = []
+    delta.write_engine_cache(tmp_path / "_cache_doae", "Ang Thong", 2026, geoms, repair=lambda g, name: (seen.append(name), g)[1])
+    p = gpd.read_parquet(tmp_path / "_cache_doae" / "angthong_2026_parcel_aid_geom.parquet")
+    b = gpd.read_parquet(tmp_path / "_cache_doae" / "angthong_2026_buffer_aid_geom.parquet")
+    assert list(p.activity_id) == ["1"] and sorted(b.activity_id) == ["2", "3"] and seen == ["doae_parcel", "doae_buffer"]
+    delta.write_engine_cache(tmp_path / "c2", "Ang Thong", 2026, geoms[geoms.geometry_type == "buffer"], repair=None)
+    empty = gpd.read_parquet(tmp_path / "c2" / "angthong_2026_parcel_aid_geom.parquet")   # no parcel to run: an empty, readable file
+    assert len(empty) == 0 and "activity_id" in empty.columns
+
+
+def _seeded_state(cfg, ids_fp, family):
+    sp = delta.state_path(cfg.output_root, 2026, "Ang Thong")
+    d = pd.DataFrame(ids_fp, columns=["activity_id", "geometry_type", "fp_area", "fp_clng", "fp_clat"])
+    d["geom_hash"] = "h"; d["in_output"] = True; d["family"] = family; d["processed_at"] = "t"
+    delta.save_state(sp, d)
+    return sp
+
+
+def test_run_delta_fast_mode_reads_no_geometry_except_for_the_plots_it_runs(tmp_path):
+    cfg = _cfg(tmp_path); engine = get_engine(cfg)
+    main = engine_output_path(cfg, engine, "Ang Thong", 2026); main.parent.mkdir(parents=True); make_output(main, ids=(1, 2, 3))
+    sp = _seeded_state(cfg, [("1", "parcel", 1e-6, 98.0, 9.0), ("2", "parcel", 2e-6, 98.1, 9.1), ("3", "buffer", 3e-6, 98.2, 9.2)], engine.version_tag)
+    registry = fpreg([("1", "parcel", 1e-6, 98.0, 9.0),            # unchanged
+                      ("2", "parcel", 2.5e-6, 98.1, 9.1),          # changed (area)
+                      ("4", "buffer", 4e-6, 98.3, 9.3)])           # new; 3 left the registry
+    asked, cached = [], {}
+
+    def no_geometry_read(*a, **k):
+        raise AssertionError("the full geometry read must not run in fast mode")
+
+    def geoms(province, year, ids):
+        asked.append(list(ids))
+        return pd.DataFrame({"activity_id": list(ids), "geometry_type": ["parcel" if i == "2" else "buffer" for i in ids],
+                             "geometry": [box(int(i), int(i), int(i) + 1, int(i) + 1) for i in ids]})
+
+    made = {"calls": [], "all_ids": [], "engine_keeps": {"1", "2", "3", "4"}}
+    inner = _fake_exec(made)
+
+    def execute(dcfg, engine_, province, year, cmd, out, budget, rows, jobs, kind="full", tag=""):
+        for gt in ("parcel", "buffer"):
+            cached[gt] = sorted(gpd.read_parquet(Path(dcfg.output_root) / "_cache_doae" / f"angthong_2026_{gt}_aid_geom.parquet").activity_id)
+        return inner(dcfg, engine_, province, year, cmd, out, budget, rows, jobs, kind, tag)
+
+    r = delta.run_delta(cfg, "Ang Thong", 2026, fetch=no_geometry_read, fetch_fp=lambda p, y: registry, fetch_geoms=geoms,
+                        execute=execute, repair=lambda g, name: g)
+    assert r["status"] == "success" and r["registry_mode"] == "fingerprint"
+    assert (r["new"], r["changed"], r["removed"], r["unchanged"]) == (1, 1, 1, 1)
+    assert asked == [["2", "4"]] and cached == {"parcel": ["2"], "buffer": ["4"]}        # geometry + cache: only the 2 plots
+    assert made["calls"] == [("delta", ["2", "4"])]
+    s = delta.load_state(sp).set_index("activity_id")
+    assert sorted(s.index) == ["1", "2", "4"] and s.loc["2", "fp_area"] == 2.5e-6 and s.loc["4", "fp_area"] == 4e-6
+    assert s.loc["2", "geom_hash"] != "h" and s.loc["1", "geom_hash"] == "h"             # hash of the fetched shape; old kept
+    # the next day nothing moved: still no geometry read, no engine run
+    made["calls"].clear(); asked.clear()
+    r2 = delta.run_delta(cfg, "Ang Thong", 2026, fetch=no_geometry_read, fetch_fp=lambda p, y: registry[registry.activity_id != "3"],
+                         fetch_geoms=geoms, execute=execute, repair=lambda g, name: g)
+    assert r2["status"] == "unchanged" and made["calls"] == [] and asked == []
+
+
+def test_first_geometry_run_seeds_the_fingerprints_then_the_fast_mode_takes_over(tmp_path):
+    cfg = _cfg(tmp_path); engine = get_engine(cfg)
+    main = engine_output_path(cfg, engine, "Ang Thong", 2026); main.parent.mkdir(parents=True); make_output(main, ids=(1, 2))
+    _cache(cfg.output_root, "angthong", 2026, "parcel", ["1", "2"], [box(0, 0, 1, 1), box(1, 1, 2, 2)])
+    _cache(cfg.output_root, "angthong", 2026, "buffer", [], [])
+    geom_reg = reg([("1", "parcel", delta.geom_hash(box(0, 0, 1, 1))), ("2", "parcel", delta.geom_hash(box(1, 1, 2, 2)))])
+    fps = fpreg([("1", "parcel", 1e-6, 98.0, 9.0), ("2", "parcel", 2e-6, 98.1, 9.1)])
+    made = {"calls": [], "all_ids": [], "engine_keeps": set()}
+    r = delta.run_delta(cfg, "Ang Thong", 2026, fetch=lambda p, y: geom_reg, fetch_fp=lambda p, y: fps, execute=_fake_exec(made))
+    assert r["status"] == "unchanged" and r["registry_mode"] == "geometry"            # bootstrapped state has no fingerprint yet
+    s = delta.load_state(delta.state_path(cfg.output_root, 2026, "Ang Thong"))
+    assert s[delta.FP_COLS].notna().all().all()                                        # ...but it is saved with them now
+    r2 = delta.run_delta(cfg, "Ang Thong", 2026, fetch=lambda p, y: (_ for _ in ()).throw(AssertionError("geometry read")),
+                         fetch_fp=lambda p, y: fps, execute=_fake_exec(made))
+    assert r2["registry_mode"] == "fingerprint" and r2["status"] == "unchanged"
+    # --registry geometry forces the full read again
+    r3 = delta.run_delta(cfg, "Ang Thong", 2026, registry_mode="geometry", fetch=lambda p, y: geom_reg, fetch_fp=lambda p, y: fps,
+                         execute=_fake_exec(made))
+    assert r3["registry_mode"] == "geometry"
+
+
+def test_a_failing_fingerprint_read_does_not_break_the_geometry_run(tmp_path):
+    cfg = _cfg(tmp_path); engine = get_engine(cfg)
+    main = engine_output_path(cfg, engine, "Ang Thong", 2026); main.parent.mkdir(parents=True); make_output(main, ids=(1,))
+    _cache(cfg.output_root, "angthong", 2026, "parcel", ["1"], [box(0, 0, 1, 1)]); _cache(cfg.output_root, "angthong", 2026, "buffer", [], [])
+    def boom(p, y): raise RuntimeError("service down")
+    r = delta.run_delta(cfg, "Ang Thong", 2026, fetch=lambda p, y: reg([("1", "parcel", delta.geom_hash(box(0, 0, 1, 1)))]),
+                        fetch_fp=boom, execute=_fake_exec({"calls": [], "all_ids": [], "engine_keeps": set()}))
+    assert r["status"] == "unchanged" and r["registry_mode"] == "geometry"
+
+
+def test_every_discovered_province_has_a_thai_name():
+    from rnr_pipeline.provinces import API_TO_THAI, thai_name
+    assert len(API_TO_THAI) == 77
+    assert thai_name("Ang Thong") == "อ่างทอง" and thai_name("NAKHON_RATCHASIMA") == "นครราชสีมา" and thai_name("Si Sa Ket") == "ศรีสะเกษ"
+    with pytest.raises(KeyError):
+        thai_name("Atlantis")

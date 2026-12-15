@@ -4,6 +4,17 @@ Engine versions: `scripts/engines/VERSIONS.yaml` (active = `configs/pipeline.yam
 Everything below writes under `outputs.root` (test phase: `test-result/`). The DB is never written unless `--apply` AND `RNR_ALLOW_DB_WRITE=1`.
 
 ## Daily rule (delta)
+How the registry is read (`delta --registry auto|geometry`, default `auto`; ledger field `registry_mode`):
+- **fingerprint** (normal): one fields-only search per province through the generic registrations resource (geometry_type + `area` + centroid computed by the
+  server, no geometry), compared with the fingerprint stored in the state; geometry is then fetched only for the new / changed plots and written as the
+  engine's DOAE cache, so the engine does not read the API at all. Whole country, nothing changed: **2 min 37 s** (measured 2026-12-16, `--jobs 3`).
+- **geometry** (first run after a state without fingerprints, or `--registry geometry` as a full check): parcel + buffer streams with every geometry, hashed
+  here; the same run seeds the fingerprints in the state. Whole country: **24 min 34 s** (same day, same machine).
+- Why not the date columns: `update_act_date`, `update_date` and `parcel_update_date` do not move when a buffer is resized (checked on Ranong: 0 of 11 resized buffers).
+  Fingerprint check on the same province: 16/16 changed shapes detected, 0/47 false alarms; whole country: 0 changes reported on 8.89M unchanged plots.
+- Verified end to end (Samut Songkhram): 5 plots re-run from the cache give rice / non-rice areas and geometries identical to the full run.
+- Run `--registry geometry` now and then (e.g. weekly) as a full check; the province name used for the search is the THAI name (`src/rnr_pipeline/provinces.py`).
+
 1. **Check ids first** (no engine, no DB):
    `python -m rnr_pipeline.cli delta --year 2026 --provinces "Ang Thong" --plan-only`
    -> counts new / changed / removed / unchanged; ids in `_state/<year>/plans/<slug>_<ts>.json`.

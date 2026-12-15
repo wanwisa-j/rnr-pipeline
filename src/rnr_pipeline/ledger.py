@@ -11,7 +11,7 @@ from datetime import datetime
 from pathlib import Path
 
 KEEP = ("province", "year", "status", "engine", "new", "changed", "removed", "unchanged", "to_process",
-        "full_rebuild", "plan_file", "output", "detail", "db", "synced")
+        "full_rebuild", "registry_mode", "plan_file", "output", "detail", "db", "synced")
 
 
 def ledger_path(output_root: str | Path) -> Path:
