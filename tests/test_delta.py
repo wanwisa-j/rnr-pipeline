@@ -273,3 +273,15 @@ def test_a_file_only_run_leaves_the_db_work_pending(tmp_path):
     r = delta.run_delta(cfg, "Ang Thong", 2026, fetch=lambda p, y: registry, execute=_fake_exec(made))
     assert r["status"] == "success"
     assert delta.load_pending(delta.state_path(cfg.output_root, 2026, "Ang Thong"))["upsert"] == {"2"}
+
+
+def test_province_list_falls_back_to_the_newest_earlier_export(monkeypatch, capsys):
+    from rnr_pipeline import cli
+    seen = {2025: ["Ang Thong", "Phuket"], 2024: ["Ang Thong"]}
+    monkeypatch.setattr(cli, "discover_provinces", lambda d, y, cfg=None: seen.get(y, []))
+    assert cli.discover_provinces_with_fallback("d", 2027, None) == ["Ang Thong", "Phuket"]
+    assert "using 2025" in capsys.readouterr().err
+    assert cli.discover_provinces_with_fallback("d", 2025, None) == ["Ang Thong", "Phuket"]
+    monkeypatch.setattr(cli, "discover_provinces", lambda d, y, cfg=None: [])
+    with pytest.raises(SystemExit, match="no provinces found"):
+        cli.discover_provinces_with_fallback("d", 2027, None)

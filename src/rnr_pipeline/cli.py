@@ -15,12 +15,24 @@ from .sync import sync_file
 from .validate import ValidationError, read_output, validate_frame
 
 
+def discover_provinces_with_fallback(province_list_dir, year: int, cfg, oldest: int = 2019) -> list[str]:
+    """The province list comes from a static export folder that only holds past years (2019-2025 today). For a year
+    without files (2026, 2027, ...) use the newest earlier year that has some: the 77 provinces do not change."""
+    for y in range(int(year), oldest - 1, -1):
+        provs = discover_provinces(province_list_dir, y, cfg)
+        if provs:
+            if y != int(year):
+                print(f"province list: no export for {year}, using {y}", file=sys.stderr)
+            return provs
+    sys.exit(f"no provinces found in {province_list_dir} for any year {oldest}..{year}")
+
+
 def _provinces(args, cfg) -> list[str]:
     if args.provinces:
         return args.provinces
     if not cfg.province_list_dir:
         sys.exit("give --provinces or set inputs.province_list_dir in the config")
-    provs = discover_provinces(cfg.province_list_dir, args.discover_year or args.year, cfg)
+    provs = discover_provinces_with_fallback(cfg.province_list_dir, args.discover_year or args.year, cfg)
     if getattr(args, "exclude", None):
         ex = {p.lower().replace(" ", "") for p in args.exclude}
         provs = [p for p in provs if p.lower().replace(" ", "") not in ex]
