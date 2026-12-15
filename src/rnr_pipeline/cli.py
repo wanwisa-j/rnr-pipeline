@@ -31,6 +31,23 @@ def _db_url(args) -> str | None:
     return args.db_url or os.environ.get("RNR_DB_URL")
 
 
+def _open_db(args):
+    """None (no DB asked) | SQLAlchemy engine (--db-url, direct) | CommonDbClient (--db-access service).
+    Service mode writes the common DB through common-db-service like flood (put_rnr) and drought do: COMMON_DB_API_BASE_URL
+    (RNR_SERVICE_URL overrides it, e.g. a test service), optional COMMON_DB_API_TOKEN."""
+    if (args.db_access or "direct") == "service":
+        from common_db_client import CommonDbClient
+        base = os.environ.get("RNR_SERVICE_URL") or os.environ.get("COMMON_DB_API_BASE_URL")
+        if not base:
+            sys.exit("--db-access service needs COMMON_DB_API_BASE_URL (or RNR_SERVICE_URL)")
+        return CommonDbClient(base, os.environ.get("COMMON_DB_API_TOKEN") or None)
+    url = _db_url(args)
+    if not url:
+        return None
+    from .db import make_engine
+    return make_engine(url)
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(prog="rnr-pipeline")
     ap.add_argument("--config", default=None)
@@ -63,6 +80,8 @@ def main(argv=None) -> int:
     p = sub.add_parser("sync-db", help="validate + sync existing outputs to DB (dry-run unless --apply)")
     common(p)
     p.add_argument("--db-url", default=None, help="SQLAlchemy URL (or env RNR_DB_URL)")
+    p.add_argument("--db-access", choices=["direct", "service"], default=os.environ.get("RNR_DB_ACCESS", "direct"),
+                   help="direct = --db-url / RNR_DB_URL; service = common-db-service (COMMON_DB_API_BASE_URL)")
     p.add_argument("--apply", action="store_true")
     p.add_argument("--write-method", choices=["auto", "copy", "executemany"], default="auto")
     p = sub.add_parser("delta", help="check which plots are NEW / CHANGED / REMOVED, then process only those (no DB unless --apply)")
@@ -70,6 +89,8 @@ def main(argv=None) -> int:
     p.add_argument("--plan-only", action="store_true", help="only classify the plots (ids are written to _state/<year>/plans/); no engine run")
     p.add_argument("--jobs", type=int, default=1, help="provinces in parallel")
     p.add_argument("--db-url", default=None)
+    p.add_argument("--db-access", choices=["direct", "service"], default=os.environ.get("RNR_DB_ACCESS", "direct"),
+                   help="direct = --db-url / RNR_DB_URL; service = common-db-service (COMMON_DB_API_BASE_URL)")
     p.add_argument("--apply", action="store_true")
     p.add_argument("--keep-work", action="store_true", help="keep the temporary delta folder (_delta/)")
     p = sub.add_parser("all", help="run -> validate -> sync (dry-run DB unless --apply)")
@@ -134,11 +155,7 @@ def main(argv=None) -> int:
     elif args.cmd == "delta":
         from concurrent.futures import ThreadPoolExecutor, as_completed
         from .delta import run_delta
-        url = _db_url(args)
-        db = None
-        if url:
-            from .db import make_engine
-            db = make_engine(url)
+        db = _open_db(args)
 
         def _d(pr_):
             try:
@@ -164,9 +181,9 @@ def main(argv=None) -> int:
                 results.append({"province": pr, "status": "invalid", "detail": str(exc)})
                 rc = 1
     elif args.cmd == "sync-db":
-        url = _db_url(args) or sys.exit("sync-db needs --db-url or RNR_DB_URL")
-        from .db import make_engine
-        eng = make_engine(url)
+        eng = _open_db(args)
+        if eng is None:
+            sys.exit("sync-db needs --db-url / RNR_DB_URL, or --db-access service")
         for pr in provs:
             out = engine_output_path(cfg, get_engine(cfg), pr, args.year)
             try:

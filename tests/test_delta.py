@@ -182,7 +182,8 @@ def test_run_delta_failed_engine_leaves_output_and_state_untouched(tmp_path):
     assert not delta.state_path(cfg.output_root, 2026, "Ang Thong").exists()      # nothing recorded as processed
 
 
-def test_run_delta_removes_rows_from_the_db_and_respects_the_gate(tmp_path):
+def test_run_delta_leaves_removed_rows_in_the_db(tmp_path):
+    """Decision: rows of plots that left the registry stay in rnr (flood filters by the registry); only our output drops them."""
     cfg = _cfg(tmp_path); engine = get_engine(cfg)
     main = engine_output_path(cfg, engine, "Ang Thong", 2026); main.parent.mkdir(parents=True); make_output(main, ids=(1, 2, 3))
     _cache(cfg.output_root, "angthong", 2026, "parcel", ["1", "2", "3"], [box(i, i, i + 1, i + 1) for i in range(3)])
@@ -193,10 +194,11 @@ def test_run_delta_removes_rows_from_the_db_and_respects_the_gate(tmp_path):
     registry = reg([("1", "parcel", delta.geom_hash(box(0, 0, 1, 1))), ("2", "parcel", delta.geom_hash(box(1, 1, 2, 2)))])
     made = {"calls": [], "all_ids": [], "engine_keeps": set()}
     r = delta.run_delta(cfg, "Ang Thong", 2026, db=eng, apply_db=True, fetch=lambda p, y: registry, execute=_fake_exec(made))
-    assert r["status"] == "success" and r["removed"] == 1 and made["calls"] == []     # nothing to process, only a removal
+    assert r["status"] == "success" and r["removed"] == 1 and made["calls"] == []
+    assert sorted(gpd.read_parquet(main).activity_id) == ["1", "2"]                   # our output follows the registry
     with eng.connect() as c:
         ids = sorted(x for (x,) in c.execute(sa.select(rnr.c.activity_id)))
-    assert ids == ["1", "2"]                                                          # 3 left the registry -> left rnr too
+    assert ids == ["1", "2", "3"]                                                     # the rnr row of 3 is left alone
 
 
 def test_delta_needs_an_engine_with_only_ids():
@@ -250,13 +252,13 @@ def test_a_blocked_db_sync_is_not_forgotten(tmp_path, monkeypatch):
     monkeypatch.setattr(delta, "sync_file", fake_sync)
     made["block"] = True
     r = delta.run_delta(cfg, "Ang Thong", 2026, db=object(), apply_db=True, fetch=lambda p, y: registry, execute=_fake_exec(made))
-    assert r["status"] == "failed" and "gate closed" in r["detail"] and r["db_pending"] == 3     # 2,4 upsert + 3 delete
+    assert r["status"] == "failed" and "gate closed" in r["detail"] and r["db_pending"] == 2     # 2, 4 to upsert; 3 is never deleted
     sp = delta.state_path(cfg.output_root, 2026, "Ang Thong")
     assert delta.load_state(sp) is not None and sorted(gpd.read_parquet(main).activity_id) == ["1", "2", "4"]
     # nothing changed in the registry any more, the gate is open now: the pending ids still reach the DB
     made["block"] = False; made["calls"].clear()
     r2 = delta.run_delta(cfg, "Ang Thong", 2026, db=object(), apply_db=True, fetch=lambda p, y: registry, execute=_fake_exec(made))
-    assert r2["status"] == "unchanged" and made["calls"] == [] and sent == [(["2", "4"], ["3"])]
+    assert r2["status"] == "unchanged" and made["calls"] == [] and sent == [(["2", "4"], [])]
     assert not delta.pending_path(sp).exists()
     r3 = delta.run_delta(cfg, "Ang Thong", 2026, db=object(), apply_db=True, fetch=lambda p, y: registry, execute=_fake_exec(made))
     assert r3["status"] == "unchanged" and len(sent) == 1                                        # and only once

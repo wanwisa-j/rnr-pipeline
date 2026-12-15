@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import csv
 import io
+import math
 import os
 import time
 from pathlib import Path
@@ -101,6 +102,38 @@ def check_write_allowed(engine: sa.Engine) -> None:
             "(this pipeline is in test phase; real writes are not enabled)")
 
 
+# ---- common-db-service mode (db_access=service): the way flood (put_rnr) and drought write the common DB ----------
+SERVICE_RESOURCE = "rice_insurance/rnr"          # verbs: get, search, put (no delete: we never delete rnr rows)
+SERVICE_CHUNK = 50_000                           # flood's put_rnr uses the same chunk
+
+
+def is_service(db) -> bool:
+    """A common_db_client.CommonDbClient (or a test double with .put) instead of a SQLAlchemy engine."""
+    return hasattr(db, "put") and not hasattr(db, "dialect")
+
+
+def _jsonable(v):
+    if v is None:
+        return None
+    if hasattr(v, "item"):                       # numpy scalar
+        v = v.item()
+    if isinstance(v, float):
+        return None if math.isnan(v) else v
+    return v
+
+
+def _sync_service(client, sel, year: int, stats: dict) -> dict:
+    if os.environ.get(WRITE_GATE_ENV) != "1":
+        raise PermissionError(f"refusing to write through common-db-service: set {WRITE_GATE_ENV}=1 to allow "
+                              "(this pipeline is in test phase; real writes are not enabled)")
+    rows = [{k: _jsonable(v) for k, v in r.items()} for r in build_rows(sel, year, "postgresql")]   # geometry = hex EWKB
+    t0, written = time.time(), 0
+    for i in range(0, len(rows), SERVICE_CHUNK):
+        written += client.put(SERVICE_RESOURCE, rows[i:i + SERVICE_CHUNK]).affected
+    stats.update(applied=True, written=written, method="service", seconds=round(time.time() - t0, 1))
+    return stats
+
+
 def sync_file(engine: sa.Engine, parquet_path, year: int, *, apply: bool = False, batch: int = 5000,
               method: str = "auto", only_ids=None, delete_ids=None) -> dict:
     """method: auto (COPY on PostgreSQL, executemany on SQLite) | copy | executemany.
@@ -110,10 +143,14 @@ def sync_file(engine: sa.Engine, parquet_path, year: int, *, apply: bool = False
     stats = validate_frame(gdf, year)          # raises ValidationError -> nothing is written (the WHOLE file is checked)
     sel = gdf if only_ids is None else gdf[gdf["activity_id"].astype(str).isin({str(i) for i in only_ids})]
     delete_ids = sorted({str(i) for i in (delete_ids or [])})
+    if delete_ids and is_service(engine):
+        raise ValueError("common-db-service has no delete verb for rnr: rows are never deleted through it")
     stats.update(project_year=int(year), source_file=Path(parquet_path).name, applied=False,
                  rows_selected=int(len(sel)), rows_to_delete=len(delete_ids))
     if not apply:
         return stats
+    if is_service(engine):
+        return _sync_service(engine, sel, year, stats)
     check_write_allowed(engine)
     rows = build_rows(sel, year, engine.dialect.name)
     use_copy = method == "copy" or (method == "auto" and engine.dialect.name == "postgresql")

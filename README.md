@@ -84,7 +84,7 @@ flowchart LR
     ENG["engine v2.3_local --only-ids<br/>parcel: cut water, building, canopy<br/>buffer: whole polygon = rice"]
     MERGE["merge into province output<br/>(drop changed + removed, add delta)<br/>validate, atomic replace"]
     ST[("_state/&lt;year&gt;/&lt;slug&gt;.parquet<br/>_state/runs.jsonl")]
-    DB[("rice_insurance.rnr<br/>upsert delta ids, delete removed<br/>gated: --apply + RNR_ALLOW_DB_WRITE=1")]
+    DB[("rice_insurance.rnr<br/>upsert delta ids only (no deletes)<br/>gated: --apply + RNR_ALLOW_DB_WRITE=1")]
     REG --> PLAN
     ST --> PLAN
     PLAN -- "new + changed" --> ENG --> MERGE --> ST
@@ -116,7 +116,7 @@ erDiagram
 
 - **parcel** plots are cut by permanent water (ponds + NDWI February median 2022–24), buildings and canopy; slivers under 2 m are dropped.
 - **buffer** plots (circle around a GPS point) are not analysed: the whole polygon is rice.
-- A plot is **changed** when its outline hash or its parcel/buffer type changes (a buffer resize counts: the output is the buffer polygon). **Removed** plots follow `agriculturist_registration`.
+- A plot is **changed** when its outline hash or its parcel/buffer type changes (a buffer resize counts: the output is the buffer polygon). **Removed** plots leave our output file but are never deleted from `rnr` (flood filters by the registry).
 - The rnr row count is close to, not guaranteed equal to, the registry: the engine can drop a plot that has no rice left.
 
 | Path | Purpose |
@@ -128,6 +128,8 @@ erDiagram
 | `docs/flowchart/rnr_pipeline.html` | overview page (flow, DB ER, ER all, data flow, run, versions, status) — same style as the drought page; `.mmd` sources alongside (ER All, Data Flow and Export are copied verbatim from the drought page — it already contains RNR) |
 | `serve/` | nginx config + compose that publish the page at :8089 |
 | `docs/RUNBOOK.md` | run book: daily delta rule, where records are, failures, what is not allowed |
+| `scripts/rnr_delta_host.sh` | what Dagster starts on a shared host: `docker run --network host`, CPU/RAM limits, runs `delta` |
+| `src/common_db_client/` | vendored common-db client (unmodified) for `--db-access service` |
 | `docs/dagster_plug.md` | how to plug into Dagster later |
 | `tests/` | unit tests, no data/DB/network needed |
 | `Dockerfile`, `docker-compose.yaml`, `Makefile` | run everything via docker |
@@ -157,4 +159,4 @@ CLI: `rnr-pipeline [--engine <id>] {engines,plan,run,delta,validate,sync-db,all,
 
 ## Delta rule
 
-`python -m rnr_pipeline.cli delta --year 2026 --provinces "Ang Thong" --plan-only` classifies plots against the registry (new / changed outline or type / removed) and, without `--plan-only`, runs the engine only on new + changed ids and merges. Removed plots follow `agriculturist_registration`. State: `<output_root>/_state/`; ledger: `_state/runs.jsonl`. DB writes need `--apply` and `RNR_ALLOW_DB_WRITE=1`. Full procedure: [docs/RUNBOOK.md](docs/RUNBOOK.md).
+`python -m rnr_pipeline.cli delta --year 2026 --provinces "Ang Thong" --plan-only` classifies plots against the registry (new / changed outline or type / removed) and, without `--plan-only`, runs the engine only on new + changed ids and merges. Removed plots follow `agriculturist_registration` in our output; their rows in `rnr` are never deleted (flood filters by the registry). State: `<output_root>/_state/`; ledger: `_state/runs.jsonl`. DB writes need `--apply` and `RNR_ALLOW_DB_WRITE=1`, either `--db-url` (direct, test DBs) or `--db-access service` (common-db-service, like flood and drought). Full procedure: [docs/RUNBOOK.md](docs/RUNBOOK.md).

@@ -216,7 +216,7 @@ def pending_path(sp: Path) -> Path:
 def load_pending(sp: Path) -> dict:
     try:
         d = json.loads(pending_path(sp).read_text())
-        return {"upsert": set(map(str, d.get("upsert", []))), "delete": set(map(str, d.get("delete", [])))}
+        return {"upsert": set(map(str, d.get("upsert", []))), "delete": set()}      # deletes are never sent (see run_delta)
     except (OSError, ValueError):
         return {"upsert": set(), "delete": set()}
 
@@ -325,8 +325,8 @@ def run_delta(cfg: Config, province: str, year: int, *, plan_only: bool = False,
                        seconds=round(time.time() - t0, 1))
             pend = load_pending(sp)
             pend["upsert"] |= set(plan.todo) - dropped_by_engine
-            pend["delete"] |= set(plan.removed) | dropped_by_engine
-            pend["upsert"] -= pend["delete"]
+            # Rows of removed / engine-dropped plots are NOT deleted from rnr (decision 2026-12-15: flood filters by the
+            # registry itself); they only leave our output file. sync_file(delete_ids=...) stays available, unused here.
             if db is not None and apply_db:
                 res = _hand_over(res, sp, pend, db, main_out, year, "success")
             else:

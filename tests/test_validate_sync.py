@@ -114,3 +114,46 @@ def test_validate_reports_invalid_geometries_without_failing(tmp_path):
     g.loc[0, "geometry_rice"] = Polygon([(0, 0), (2, 2), (2, 0), (0, 2)])     # bow-tie = invalid
     s = validate_frame(g, 2026)
     assert s["invalid_geometry_rice"] == 1 and s["invalid_geometry_nonrice"] == 0 and s["rows"] == 3
+
+
+# ---------------------------------------------------------------- common-db-service mode (db_access=service)
+class FakeClient:
+    """Stands in for common_db_client.CommonDbClient: records put() calls."""
+    def __init__(self): self.calls = []
+
+    def put(self, resource, items, **kw):
+        items = list(items)
+        self.calls.append((resource, items))
+        return type("R", (), {"affected": len(items)})()
+
+
+def test_service_mode_puts_rows_in_chunks_and_respects_the_gate(tmp_path, monkeypatch):
+    import json
+    from rnr_pipeline import sync
+    f = tmp_path / "o.geoparquet"; make_output(f, ids=(1, 2, 3))
+    monkeypatch.setattr(sync, "SERVICE_CHUNK", 2)
+    c = FakeClient()
+    monkeypatch.delenv("RNR_ALLOW_DB_WRITE", raising=False)
+    dry = sync.sync_file(c, f, 2026, apply=False)
+    assert dry["applied"] is False and c.calls == []                                  # dry run sends nothing
+    with pytest.raises(PermissionError, match="common-db-service"):
+        sync.sync_file(c, f, 2026, apply=True)
+    monkeypatch.setenv("RNR_ALLOW_DB_WRITE", "1")
+    r = sync.sync_file(c, f, 2026, apply=True)
+    assert r["applied"] and r["written"] == 3 and r["method"] == "service"
+    assert [len(items) for _, items in c.calls] == [2, 1] and {res for res, _ in c.calls} == {"rice_insurance/rnr"}
+    row = c.calls[0][1][0]
+    assert set(row) == set(sync.COLUMNS) and row["project_year"] == 2026 and isinstance(row["activity_id"], str)
+    json.dumps(c.calls[0][1], allow_nan=False)                                        # JSON-safe: no NaN, no numpy
+    assert isinstance(row["geometry_rice"], str) and row["geometry_rice"].startswith("0103")   # hex EWKB, as flood's put_rnr
+
+
+def test_service_mode_only_ids_and_never_deletes(tmp_path, monkeypatch):
+    from rnr_pipeline import sync
+    f = tmp_path / "o.geoparquet"; make_output(f, ids=(1, 2, 3))
+    monkeypatch.setenv("RNR_ALLOW_DB_WRITE", "1")
+    c = FakeClient()
+    r = sync.sync_file(c, f, 2026, apply=True, only_ids={"2"})
+    assert r["written"] == 1 and [x["activity_id"] for x in c.calls[0][1]] == ["2"]
+    with pytest.raises(ValueError, match="no delete verb"):
+        sync.sync_file(c, f, 2026, apply=True, delete_ids={"9"})

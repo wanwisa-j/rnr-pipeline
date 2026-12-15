@@ -8,14 +8,14 @@ Everything below writes under `outputs.root` (test phase: `test-result/`). The D
    `python -m rnr_pipeline.cli delta --year 2026 --provinces "Ang Thong" --plan-only`
    -> counts new / changed / removed / unchanged; ids in `_state/<year>/plans/<slug>_<ts>.json`.
 2. **Run only those**: same command without `--plan-only` (`--jobs N` for provinces in parallel).
-3. Removed plots follow `agriculturist_registration` (dropped from our output; from `rnr` only with `--apply`).
+3. Removed plots follow `agriculturist_registration` in our output file. Nothing is ever deleted from `rnr` (decision 2026-12-15: flood filters by the registry).
 4. New engine family or no state -> that province runs in full once.
 
 | Plot status | Meaning | Action |
 |---|---|---|
 | new | id not seen before | process |
 | changed | outline hash changed, or parcel<->buffer type changed (buffer resize counts: the output IS the buffer polygon) | process |
-| removed | id left the registry | drop from output (and `rnr` with `--apply`) |
+| removed | id left the registry | drop from our output file; its row in `rnr` is NOT deleted (flood filters by the registry itself) |
 | unchanged | same id, outline, type | keep as is |
 
 Buffer plots are not analysed: whole buffer = rice. Parcel plots get water / building / canopy cuts.
@@ -33,7 +33,18 @@ Buffer plots are not analysed: whole buffer = rice. Parcel plots get water / bui
 ## DB notes
 - The state tracks what the OUTPUT file has processed; what the DB has received is tracked by `.dbpending.json`, so a blocked or failed sync is never forgotten.
 - The table name is unqualified: the connection `search_path` must put `rice_insurance` first (test DB URL: `...?options=-csearch_path%3Drice_insurance,public`).
-- A first load of a province into an empty table is `sync-db`, not `delta` (delta sends only ids it processed or removed).
+- A first load of a province into an empty table is `sync-db`, not `delta` (delta sends only the ids it processed).
+
+## Writing the common DB (`--db-access`)
+- `--db-access direct` (default): `--db-url` / `RNR_DB_URL`, COPY + `ON CONFLICT` (throwaway/test databases).
+- `--db-access service` (or `RNR_DB_ACCESS=service`): through common-db-service like flood (`put_rnr`) and drought: `COMMON_DB_API_BASE_URL`
+  (`RNR_SERVICE_URL` overrides it, e.g. a test service; optional `COMMON_DB_API_TOKEN`), `put("rice_insurance/rnr")` in chunks of 50,000.
+  The client is vendored unmodified in `src/common_db_client/`. The `rnr` resource has no delete verb: rows are never deleted.
+- Both need `--apply` and `RNR_ALLOW_DB_WRITE=1`; without them it is a dry-run.
+
+## Dagster
+`dagster/RNR` in gip-geospatial-orchestrator runs `scripts/rnr_delta_host.sh` over SSH (`docker run --network host`, CPU/RAM limits):
+chain `doae → rnr → flood → flood assessment`. Settings and the dev test steps: `docs/pipelines/rnr.md` of that repo.
 
 ## Full run / failures
 - `python -m rnr_pipeline.cli run --year 2026 --jobs 4`; rerun the same command to continue (existing outputs are skipped, locks are per province).
