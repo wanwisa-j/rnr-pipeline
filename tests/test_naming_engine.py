@@ -26,7 +26,7 @@ def test_output_path_v1_and_v2_layouts():
 
 def test_manifest_hashes_match_verbatim_copies():
     m = load_manifest()
-    assert m["active"] == "v2.3_local"
+    assert m["active"] == "v2.4_local"
     for eid in m["engines"]:
         bad = [f for f in verify(get_engine(engine_id=eid, manifest=m)) if not f["ok"]]
         assert not bad, f"{eid}: edited/missing engine files {bad}"
@@ -170,3 +170,45 @@ def test_v2_2_rice_difference_handles_no_masks_and_no_overlap():
     empty = gpd.GeoDataFrame({"geometry": []}, geometry="geometry", crs="EPSG:4326")
     assert new(base, far).geometry.area.sum() == pytest.approx(2.0)
     assert new(base, empty).geometry.area.sum() == pytest.approx(2.0)
+
+
+def _load_repair_invalid():
+    """repair_invalid() of the v2.4_local entry script, extracted with ast (no rasterio / network imports needed)."""
+    import ast
+    import numpy as np
+    import shapely
+    e = get_engine(Config(engine="v2.4_local"))
+    tree = ast.parse((e.dir / e.entry).read_text())
+    fn = next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == "repair_invalid")
+    class _RP:
+        @staticmethod
+        def _to_polygon_geom(g):
+            if g is None or g.is_empty:
+                return None
+            if g.geom_type in ("Polygon", "MultiPolygon"):
+                return g
+            polys = [p for p in getattr(g, "geoms", []) if p.geom_type in ("Polygon", "MultiPolygon")]
+            return shapely.union_all(polys) if polys else None
+    ns = {"np": np, "shapely": shapely, "rp": _RP, "REPAIRED_INVALID": []}
+    exec(compile(ast.Module([fn], []), "repair", "exec"), ns)
+    return ns["repair_invalid"], ns["REPAIRED_INVALID"]
+
+
+def test_v2_4_repairs_only_the_invalid_output_geometries():
+    import shapely
+    from shapely.geometry import Polygon, box
+    repair, log = _load_repair_invalid()
+    good = box(0, 0, 1, 1)
+    bowtie = Polygon([(0, 0), (2, 2), (2, 0), (0, 2), (0, 0)])         # self-intersecting: not valid
+    assert not bowtie.is_valid
+    empty = Polygon()
+    out = repair([good, bowtie, empty], ["a", "b", "c"], "geometry_rice", empty)
+    assert out[0].equals(good) and out[2].is_empty                     # valid and empty ones are untouched
+    assert shapely.is_valid(out).all() and not out[1].is_empty and out[1].geom_type in ("Polygon", "MultiPolygon")
+    assert log == [("b", "geometry_rice")]                             # only the repaired id is listed
+
+
+def test_v2_4_keeps_the_state_family_and_output_name_of_v2_0():
+    v20, v24 = get_engine(Config(engine="v2.0")), get_engine(Config(engine="v2.4_local"))
+    assert v24.version_tag == v20.version_tag and v24.supports_only_ids
+    assert (v24.dir / "PATCH_valid_output_vs_v2.3.diff").exists()

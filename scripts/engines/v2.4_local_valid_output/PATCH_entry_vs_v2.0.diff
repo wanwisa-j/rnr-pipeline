@@ -1,0 +1,370 @@
+--- ../v2.0_apibuffer_ndwi_droplines/rnr_processing_apibuffer_water15pct_pond1rai_ndwiFebMedian3y_building_canopy_droplines.py	2026-12-04 18:29:02.742674915 +0700
++++ rnr_processing_apibuffer_water15pct_pond1rai_ndwiFebMedian3y_building_canopy_droplines.py	2026-12-15 10:45:04.230867121 +0700
+@@ -1,5 +1,7 @@
+ #!/usr/bin/env python3
+-"""RNR full processing = permanent-water (rnr_pw main version) + building & canopy (rnr_processing.py)
++"""[v2.3_local = v2.2_local + --only-ids (delta run) + no-parcel path]
++[v2.2_local = v2.0 + TWO local patches (ours, not the owner's): (1) safe_difference() around the per-parcel difference in step 5, (2) rice difference done part-by-part in rnr_processing.py (v2.0: 1,219 s on Ubon, never finished on Amnat Charoen); see PATCH_*.diff]
++RNR full processing = permanent-water (rnr_pw main version) + building & canopy (rnr_processing.py)
+ + drop line slivers after all cuts  (user 2026-12-04).
+ 
+ VERSION "rnr_apibuffer_water15pct_pond1rai_ndwiFebMedian3y_building_canopy_droplines"
+@@ -133,6 +135,34 @@
+     return out, int(line.sum()), float(shapely.area(pu[line]).sum() / pw.RAI)
+ 
+ 
++# ---------------------------------------------------------------- LOCAL PATCH (v2.1_local, not the owner's)
++ROBUST_FALLBACKS = []          # (activity_id, step) for every parcel that needed a fallback
++
++
++def safe_difference(o, r, aid=None):
++    """shapely.difference(o, r), but a GEOS TopologyException on one parcel no longer kills the whole province.
++    v2.0 raised on e.g. Phichit 2026 ("Ring edge missing") after ~8 min of work. Fallback chain, each step only
++    after the previous one raised: (1) make_valid both, (2) make_valid + buffer(0), (3) make_valid + set_precision
++    1e-9 deg (~0.1 mm). Every fallback is counted and listed in the summary; if all fail the error names the parcel."""
++    try:
++        return shapely.difference(o, r)
++    except shapely.errors.GEOSException as first:
++        err = first
++    for step in ("make_valid", "buffer0", "precision_1e-9"):
++        try:
++            a, b = shapely.make_valid(o), shapely.make_valid(r)
++            if step == "buffer0":
++                a, b = shapely.buffer(a, 0), shapely.buffer(b, 0)
++            elif step == "precision_1e-9":
++                a, b = shapely.set_precision(a, 1e-9), shapely.set_precision(b, 1e-9)
++            out = shapely.difference(a, b)
++            ROBUST_FALLBACKS.append((str(aid), step))
++            return out
++        except shapely.errors.GEOSException as e:
++            err = e
++    raise RuntimeError(f"difference failed for activity_id={aid} after all fallbacks: {err}")
++
++
+ def main():
+     ap = argparse.ArgumentParser()
+     ap.add_argument("--province", required=True, help="DOAE API province name, e.g. 'Ang Thong'")
+@@ -145,6 +175,7 @@
+     ap.add_argument("--workers", type=int, default=6, help="building/canopy per-grid workers")
+     ap.add_argument("--write-ponds", action="store_true", help="also write the pond QA geoparquet")
+     ap.add_argument("--line-width", type=float, default=2.0, help="4.5: rice parts narrower than this (m) are dropped")
++    ap.add_argument("--only-ids", default=None, help="[v2.3_local] text file, one activity_id per line: process ONLY these plots (delta run)")
+     a = ap.parse_args()
+     T = time.time()
+     years = sorted(a.ndwi_years)
+@@ -169,6 +200,13 @@
+     dup = D.activity_id[D.activity_id.duplicated()]
+     if len(dup):
+         raise SystemExit(f"{len(dup)} activity_id in both parcel and buffer, e.g. {list(dup[:5])}")
++    if a.only_ids:                                   # [v2.3_local] delta run: only the plots the wrapper selected
++        keep = set(open(a.only_ids).read().split())
++        n_all = len(D)
++        D = D[D.activity_id.isin(keep)].reset_index(drop=True)
++        tlog(f"1. --only-ids: {len(D):,} of {n_all:,} plots selected ({len(keep):,} ids requested)")
++        if len(D) == 0:
++            raise SystemExit("--only-ids matched no plot of this province/year")
+     D["geometry"] = [pw.poly_only(shapely.make_valid(g)) for g in D.geometry]
+     D["doae_area"] = rp.calculate_area_rai(D).values
+     utm = rp.get_utm_crs(D.total_bounds)
+@@ -177,139 +215,149 @@
+     tlog(f"1. DOAE {a.province} {a.year}: {len(D):,} parcels, {D.doae_area.sum():,.0f} rai | "
+          f"2. buffer {int((~isp).sum()):,} (whole parcel rice) | parcel {len(P):,} -> water, building, canopy", t0)
+ 
+-    # 3.1 water in parcel, ponds (EPSG:4326 geometry, UTM areas) -------------------------------------
+-    t0 = time.time()
+-    G = gpd.read_file(pw.DEFAULT_GRID_PATH).to_crs(4326)
+-    G["fid"] = G["fid"].astype(int)
+-    G = G[G.intersects(shapely.box(*P.total_bounds))]
+-    G = G[G.intersects(pw.union(list(P.geometry.envelope)))].reset_index(drop=True)
+-    W = []
+-    for f in G.fid:
+-        p = os.path.join(pw.DEFAULT_WATER_DIR, f"fid_{f}_clipped_merge.parquet")
+-        if os.path.exists(p):
+-            w = gpd.read_parquet(p)
+-            W.append(w[["geometry"]].set_crs(4326, allow_override=True) if w.crs is None else w[["geometry"]].to_crs(4326))
+-    W = gpd.GeoDataFrame(pd.concat(W, ignore_index=True), crs=4326)
+-    W["geometry"] = shapely.make_valid(W.geometry.values)
+-    tree = shapely.STRtree(W.geometry.values)
+-    ip, iw = tree.query(P.geometry.values, predicate="intersects")
+-    inter = shapely.intersection(P.geometry.values[ip], W.geometry.values[iw])
+-    water = {i: pw.poly_only(pw.union(list(s))) for i, s in pd.Series(list(inter)).groupby(ip)}
+-    p_area_utm = P.geometry.to_crs(utm).area.values
+-    keys = list(water)
+-    w_area_utm = gpd.GeoSeries([water[i] for i in keys], crs=4326).to_crs(utm).area.values
+-    wpct = np.zeros(len(P))
+-    wpct[keys] = np.where(p_area_utm[keys] > 0, w_area_utm / np.maximum(p_area_utm[keys], 1e-9) * 100, 0)
+-    rows = [(P.activity_id.iat[i], k + 1, pond, wpct[i]) for i in keys for k, pond in enumerate(pw.polys(water[i]))]
+-    PD = gpd.GeoDataFrame(rows, columns=["activity_id", "pond_no", "geometry", "water_pct"], geometry="geometry", crs=4326)
+-    PD["pond_rai"] = PD.geometry.to_crs(utm).area.values / pw.RAI
+-    tlog(f"3.1 water: {len(W):,} water polygons in {len(G)} grids | parcels with water {len(water):,} / {len(P):,} "
+-         f"| ponds {len(PD):,}", t0)
+-
+-    # 3.2 / 3.3 ----------------------------------------------------------------------------------------
+-    PD["rule"] = np.where(PD.water_pct >= pw.WATER_PCT_THR, "water>=15%",
+-                          np.where(PD.pond_rai >= pw.POND_RAI_THR, "pond>=1rai", "pond<1rai"))
+-    PD["checked"] = PD.rule != "pond<1rai"
+-    tlog(f"3.2/3.3 ponds: {PD.rule.value_counts().to_dict()}")
+-
+-    # 3.4 NDWI (yearly store, build missing grid-years) -----------------------------------------------
+-    t0 = time.time()
+-    chk = PD[PD.checked]
+-    need = G[G.intersects(pw.union(list(chk.geometry.envelope)))] if len(chk) else G.iloc[0:0]
+-    jobs = [(int(f), shapely.to_wkb(g), a.ndwi_root, y, a.ndwi_threads) for f, g in zip(need.fid, need.geometry)
+-            for y in years]
+-    tifs = {}
+-    with ProcessPoolExecutor(a.ndwi_workers) as ex:
+-        for k, fut in enumerate(as_completed([ex.submit(pw.build_ndwi_grid, j) for j in jobs]), 1):
+-            gid, y, tif, info = fut.result()
+-            tifs[(gid, y)] = tif
+-            if info:
+-                v = info[y]
+-                tlog(f"   NDWI grid {gid} {y} [{k}/{len(jobs)}] {v['used']}/{v['items']}sc,{v['valid_px_pct']}%px "
+-                     f"{info['sec']}s")
+-    by_epsg = {}
+-    for (gid, y), tif in tifs.items():
+-        with rasterio.open(tif) as s:
+-            by_epsg.setdefault(s.crs.to_epsg(), {}).setdefault(y, []).append(tif)
+-    vrts, tag = {}, f"{slug}_{years[0]}_{years[-1]}"
+-    for e, byy in by_epsg.items():
+-        yv = []
+-        for y in years:
+-            v = os.path.join(stack_dir, f"_{tag}_{e}_{y}.vrt")
+-            subprocess.run(["gdalbuildvrt", "-q", "-overwrite", v] + sorted(byy[y]), check=True)
+-            yv.append(v)
+-        v = os.path.join(stack_dir, f"_{tag}_{e}.vrt")
+-        subprocess.run(["gdalbuildvrt", "-q", "-overwrite", "-separate", v] + yv, check=True)
+-        vrts[e] = rasterio.open(v)
+-    tlog(f"3.4 NDWI ready: {len(need)} grids x {len(years)} years, EPSG {sorted(vrts)}", t0)
+-
+-    # 3.5 decisions --------------------------------------------------------------------------------------
+-    t0 = time.time()
+-    meds = np.full((len(PD), len(years)), np.nan)
+-    npx = np.zeros(len(PD), dtype=int)
+-    for e, src in vrts.items():
+-        sub = PD[PD.checked]
+-        for idx, g in zip(sub.index, sub.geometry.to_crs(e)):
+-            n, m = pw.pond_ndwi(src, g)
+-            if n >= npx[idx]:
+-                npx[idx], meds[idx] = n, m
+-    for k, y in enumerate(years):
+-        PD[f"ndwi_{y}"] = np.round(meds[:, k], 4)
+-    PD["n_px"] = npx
+-    PD["n_years_ge_thr"] = (np.nan_to_num(meds, nan=-9) >= pw.NDWI_THR).sum(1)
+-    PD["decision"] = np.select([~PD.checked, PD.n_years_ge_thr >= pw.NDWI_MIN_YEARS, PD.n_px == 0],
+-                               ["cut_small_pond", "cut_ndwi_water", "rice_ndwi_nopixel"], "rice_ndwi_dry")
+-    PD["cut"] = PD.decision.str.startswith("cut")
+-    tlog(f"3.5 decisions: {PD.decision.value_counts().to_dict()}", t0)
+-
+-    # water-cut parcel (in memory only)
+-    cutg = PD[PD.cut].groupby("activity_id").geometry.apply(lambda s: pw.union(list(s)))
+-    pg = P.geometry.values.copy()
+-    has = P.activity_id.isin(cutg.index).values
+-    pg[has] = [pw.poly_only(shapely.difference(g, cutg[aid])) for g, aid in zip(pg[has], P.activity_id.values[has])]
+-    P_w = gpd.GeoDataFrame({"activity_id": P.activity_id.values, "doae_area": P.doae_area.values},
+-                           geometry=list(pg), crs=4326)
+-    tlog(f"3.x water cut applied to {int(has.sum()):,} parcels (not written)")
+-
+-    # 4. building + canopy (rnr_processing method, parcel rows only) ---------------------------------
+-    t0 = time.time()
+-    J = gpd.sjoin(P[["activity_id", "geometry"]], G[["fid", "geometry"]], how="inner", predicate="intersects")
+-    wkb_path = os.path.join(tmp, "_parcel_with_fid_wkb.parquet")
+-    pd.DataFrame({"activity_id": J.activity_id.values, "fid": J.fid.astype(int).values,
+-                  "geom_wkb": [bytes(g.wkb) for g in J.geometry]}).to_parquet(wkb_path)
+-    fids = sorted(J.fid.astype(int).unique())
+-    wargs = [(f, wkb_path, os.path.join(tmp, f"fid_{f}_building_canopy025.parquet"), BUILDING_DIR, CANOPY_DIR)
+-             for f in fids]
+-    masks, bc = [], {"building_pieces": 0, "canopy_pieces": 0, "canopy_pieces_ge025": 0}
+-    with ProcessPoolExecutor(a.workers) as ex:
+-        for fut in as_completed([ex.submit(building_canopy_worker, w) for w in wargs]):
+-            fid, path, info = fut.result()
+-            for k_, v_ in (info or {}).items():
+-                bc[k_] += v_
+-            if path:
+-                masks.append(gpd.read_parquet(path)[["geometry"]])
+-    M = (gpd.GeoDataFrame(pd.concat(masks, ignore_index=True), geometry="geometry", crs=4326) if masks
+-         else gpd.GeoDataFrame({"geometry": []}, geometry="geometry", crs=4326))
+-    tlog(f"4. building/canopy masks: {len(M)} grids of {len(fids)} | {bc}", t0)
+-
+-    t0 = time.time()
+-    rice_p = rp.rice_difference_strtree_vectorized(P_w, M)
+-    tlog(f"4. rice (parcel) = water-cut parcel - building - canopy: {len(rice_p):,} rows", t0)
+-
+-    # 4.5 drop line slivers on parcels where something was cut ----------------------------------------
+-    t0 = time.time()
+-    rg = rice_p.geometry.values.copy()
+-    o = P.set_index("activity_id").geometry.reindex(rice_p.activity_id).values
+-    cut_any = np.abs(shapely.area(rg) - shapely.area(o)) > 1e-14
+-    sl = {"parcels_checked": int(cut_any.sum()), "line_parts": 0, "line_rai": 0.0}
+-    if cut_any.any():
+-        new, n_l, a_l = drop_line_parts(rg[cut_any], utm, a.line_width)
+-        rg[cut_any] = new
+-        sl.update(line_parts=n_l, line_rai=round(a_l, 3))
+-    rice_p = rice_p.copy()
+-    rice_p["geometry"] = list(rg)
+-    rice_p = rice_p[[rp._is_valid_polygon_geom(g) for g in rice_p.geometry]]
+-    tlog(f"4.5 drop line parts (< {a.line_width} m wide): {sl}", t0)
++    if len(P):
++        # 3.1 water in parcel, ponds (EPSG:4326 geometry, UTM areas) -------------------------------------
++        t0 = time.time()
++        G = gpd.read_file(pw.DEFAULT_GRID_PATH).to_crs(4326)
++        G["fid"] = G["fid"].astype(int)
++        G = G[G.intersects(shapely.box(*P.total_bounds))]
++        G = G[G.intersects(pw.union(list(P.geometry.envelope)))].reset_index(drop=True)
++        W = []
++        for f in G.fid:
++            p = os.path.join(pw.DEFAULT_WATER_DIR, f"fid_{f}_clipped_merge.parquet")
++            if os.path.exists(p):
++                w = gpd.read_parquet(p)
++                W.append(w[["geometry"]].set_crs(4326, allow_override=True) if w.crs is None else w[["geometry"]].to_crs(4326))
++        W = gpd.GeoDataFrame(pd.concat(W, ignore_index=True), crs=4326)
++        W["geometry"] = shapely.make_valid(W.geometry.values)
++        tree = shapely.STRtree(W.geometry.values)
++        ip, iw = tree.query(P.geometry.values, predicate="intersects")
++        inter = shapely.intersection(P.geometry.values[ip], W.geometry.values[iw])
++        water = {i: pw.poly_only(pw.union(list(s))) for i, s in pd.Series(list(inter)).groupby(ip)}
++        p_area_utm = P.geometry.to_crs(utm).area.values
++        keys = list(water)
++        w_area_utm = gpd.GeoSeries([water[i] for i in keys], crs=4326).to_crs(utm).area.values
++        wpct = np.zeros(len(P))
++        wpct[keys] = np.where(p_area_utm[keys] > 0, w_area_utm / np.maximum(p_area_utm[keys], 1e-9) * 100, 0)
++        rows = [(P.activity_id.iat[i], k + 1, pond, wpct[i]) for i in keys for k, pond in enumerate(pw.polys(water[i]))]
++        PD = gpd.GeoDataFrame(rows, columns=["activity_id", "pond_no", "geometry", "water_pct"], geometry="geometry", crs=4326)
++        PD["pond_rai"] = PD.geometry.to_crs(utm).area.values / pw.RAI
++        tlog(f"3.1 water: {len(W):,} water polygons in {len(G)} grids | parcels with water {len(water):,} / {len(P):,} "
++             f"| ponds {len(PD):,}", t0)
++
++        # 3.2 / 3.3 ----------------------------------------------------------------------------------------
++        PD["rule"] = np.where(PD.water_pct >= pw.WATER_PCT_THR, "water>=15%",
++                              np.where(PD.pond_rai >= pw.POND_RAI_THR, "pond>=1rai", "pond<1rai"))
++        PD["checked"] = PD.rule != "pond<1rai"
++        tlog(f"3.2/3.3 ponds: {PD.rule.value_counts().to_dict()}")
++
++        # 3.4 NDWI (yearly store, build missing grid-years) -----------------------------------------------
++        t0 = time.time()
++        chk = PD[PD.checked]
++        need = G[G.intersects(pw.union(list(chk.geometry.envelope)))] if len(chk) else G.iloc[0:0]
++        jobs = [(int(f), shapely.to_wkb(g), a.ndwi_root, y, a.ndwi_threads) for f, g in zip(need.fid, need.geometry)
++                for y in years]
++        tifs = {}
++        with ProcessPoolExecutor(a.ndwi_workers) as ex:
++            for k, fut in enumerate(as_completed([ex.submit(pw.build_ndwi_grid, j) for j in jobs]), 1):
++                gid, y, tif, info = fut.result()
++                tifs[(gid, y)] = tif
++                if info:
++                    v = info[y]
++                    tlog(f"   NDWI grid {gid} {y} [{k}/{len(jobs)}] {v['used']}/{v['items']}sc,{v['valid_px_pct']}%px "
++                         f"{info['sec']}s")
++        by_epsg = {}
++        for (gid, y), tif in tifs.items():
++            with rasterio.open(tif) as s:
++                by_epsg.setdefault(s.crs.to_epsg(), {}).setdefault(y, []).append(tif)
++        vrts, tag = {}, f"{slug}_{years[0]}_{years[-1]}"
++        for e, byy in by_epsg.items():
++            yv = []
++            for y in years:
++                v = os.path.join(stack_dir, f"_{tag}_{e}_{y}.vrt")
++                subprocess.run(["gdalbuildvrt", "-q", "-overwrite", v] + sorted(byy[y]), check=True)
++                yv.append(v)
++            v = os.path.join(stack_dir, f"_{tag}_{e}.vrt")
++            subprocess.run(["gdalbuildvrt", "-q", "-overwrite", "-separate", v] + yv, check=True)
++            vrts[e] = rasterio.open(v)
++        tlog(f"3.4 NDWI ready: {len(need)} grids x {len(years)} years, EPSG {sorted(vrts)}", t0)
++
++        # 3.5 decisions --------------------------------------------------------------------------------------
++        t0 = time.time()
++        meds = np.full((len(PD), len(years)), np.nan)
++        npx = np.zeros(len(PD), dtype=int)
++        for e, src in vrts.items():
++            sub = PD[PD.checked]
++            for idx, g in zip(sub.index, sub.geometry.to_crs(e)):
++                n, m = pw.pond_ndwi(src, g)
++                if n >= npx[idx]:
++                    npx[idx], meds[idx] = n, m
++        for k, y in enumerate(years):
++            PD[f"ndwi_{y}"] = np.round(meds[:, k], 4)
++        PD["n_px"] = npx
++        PD["n_years_ge_thr"] = (np.nan_to_num(meds, nan=-9) >= pw.NDWI_THR).sum(1)
++        PD["decision"] = np.select([~PD.checked, PD.n_years_ge_thr >= pw.NDWI_MIN_YEARS, PD.n_px == 0],
++                                   ["cut_small_pond", "cut_ndwi_water", "rice_ndwi_nopixel"], "rice_ndwi_dry")
++        PD["cut"] = PD.decision.str.startswith("cut")
++        tlog(f"3.5 decisions: {PD.decision.value_counts().to_dict()}", t0)
++
++        # water-cut parcel (in memory only)
++        cutg = PD[PD.cut].groupby("activity_id").geometry.apply(lambda s: pw.union(list(s)))
++        pg = P.geometry.values.copy()
++        has = P.activity_id.isin(cutg.index).values
++        pg[has] = [pw.poly_only(shapely.difference(g, cutg[aid])) for g, aid in zip(pg[has], P.activity_id.values[has])]
++        P_w = gpd.GeoDataFrame({"activity_id": P.activity_id.values, "doae_area": P.doae_area.values},
++                               geometry=list(pg), crs=4326)
++        tlog(f"3.x water cut applied to {int(has.sum()):,} parcels (not written)")
++
++        # 4. building + canopy (rnr_processing method, parcel rows only) ---------------------------------
++        t0 = time.time()
++        J = gpd.sjoin(P[["activity_id", "geometry"]], G[["fid", "geometry"]], how="inner", predicate="intersects")
++        wkb_path = os.path.join(tmp, "_parcel_with_fid_wkb.parquet")
++        pd.DataFrame({"activity_id": J.activity_id.values, "fid": J.fid.astype(int).values,
++                      "geom_wkb": [bytes(g.wkb) for g in J.geometry]}).to_parquet(wkb_path)
++        fids = sorted(J.fid.astype(int).unique())
++        wargs = [(f, wkb_path, os.path.join(tmp, f"fid_{f}_building_canopy025.parquet"), BUILDING_DIR, CANOPY_DIR)
++                 for f in fids]
++        masks, bc = [], {"building_pieces": 0, "canopy_pieces": 0, "canopy_pieces_ge025": 0}
++        with ProcessPoolExecutor(a.workers) as ex:
++            for fut in as_completed([ex.submit(building_canopy_worker, w) for w in wargs]):
++                fid, path, info = fut.result()
++                for k_, v_ in (info or {}).items():
++                    bc[k_] += v_
++                if path:
++                    masks.append(gpd.read_parquet(path)[["geometry"]])
++        M = (gpd.GeoDataFrame(pd.concat(masks, ignore_index=True), geometry="geometry", crs=4326) if masks
++             else gpd.GeoDataFrame({"geometry": []}, geometry="geometry", crs=4326))
++        tlog(f"4. building/canopy masks: {len(M)} grids of {len(fids)} | {bc}", t0)
++
++        t0 = time.time()
++        rice_p = rp.rice_difference_strtree_vectorized(P_w, M)
++        tlog(f"4. rice (parcel) = water-cut parcel - building - canopy: {len(rice_p):,} rows", t0)
++
++        # 4.5 drop line slivers on parcels where something was cut ----------------------------------------
++        t0 = time.time()
++        rg = rice_p.geometry.values.copy()
++        o = P.set_index("activity_id").geometry.reindex(rice_p.activity_id).values
++        cut_any = np.abs(shapely.area(rg) - shapely.area(o)) > 1e-14
++        sl = {"parcels_checked": int(cut_any.sum()), "line_parts": 0, "line_rai": 0.0}
++        if cut_any.any():
++            new, n_l, a_l = drop_line_parts(rg[cut_any], utm, a.line_width)
++            rg[cut_any] = new
++            sl.update(line_parts=n_l, line_rai=round(a_l, 3))
++        rice_p = rice_p.copy()
++        rice_p["geometry"] = list(rg)
++        rice_p = rice_p[[rp._is_valid_polygon_geom(g) for g in rice_p.geometry]]
++        tlog(f"4.5 drop line parts (< {a.line_width} m wide): {sl}", t0)
++
++    else:                                            # [v2.3_local] no parcel plot selected: nothing to cut, buffer plots are whole rice
++        tlog("3-4.5 skipped: no parcel plots in this run (buffer plots are whole parcel = rice)")
++        PD = gpd.GeoDataFrame({"activity_id": [], "pond_no": [], "geometry": [], "water_pct": [], "pond_rai": [],
++                               "rule": [], "checked": [], "decision": [], "cut": []}, geometry="geometry", crs=4326)
++        PD["cut"] = PD["cut"].astype(bool)
++        bc = {"building_pieces": 0, "canopy_pieces": 0, "canopy_pieces_ge025": 0}
++        sl = {"parcels_checked": 0, "line_parts": 0, "line_rai": 0.0}
++        rice_p = gpd.GeoDataFrame({"activity_id": [], "geometry": []}, geometry="geometry", crs=4326)
+ 
+     # 5. final output (rnr_processing schema) ---------------------------------------------------------
+     t0 = time.time()
+@@ -320,8 +368,8 @@
+     hr = base._rice.notna().values
+     orig = np.array(base.geometry, dtype=object)
+     rg = np.array([g if h else None for g, h in zip(base._rice, hr)], dtype=object)
+-    non = np.array([rp._to_polygon_geom(shapely.difference(o, r)) if h else o for o, r, h in zip(orig, rg, hr)],
+-                   dtype=object)
++    non = np.array([rp._to_polygon_geom(safe_difference(o, r, aid)) if h else o
++                    for aid, o, r, h in zip(base.activity_id.values, orig, rg, hr)], dtype=object)
+     empty = shapely.Polygon()
+     rg = np.array([g if rp._is_valid_polygon_geom(g) else empty for g in rg], dtype=object)
+     non = np.array([g if rp._is_valid_polygon_geom(g) else empty for g in non], dtype=object)
+@@ -375,6 +423,7 @@
+         "buffer_nonrice_rai": round(float(na[gt == "buffer"].sum()), 4),
+         "area_diff_rai": round(doae_rai - float(ra.sum() + na.sum()), 4),
+         "drop_lines": {"width_m": a.line_width, **sl},
++        "robust_difference_fallbacks": {"count": len(ROBUST_FALLBACKS), "by_step": {k: sum(1 for _, x in ROBUST_FALLBACKS if x == k) for k in sorted({x for _, x in ROBUST_FALLBACKS})}, "activity_ids": [a_ for a_, _ in ROBUST_FALLBACKS][:50]},
+         "minutes": round((time.time() - T) / 60, 1),
+     }
+     print(json.dumps(summ, indent=1, ensure_ascii=False))

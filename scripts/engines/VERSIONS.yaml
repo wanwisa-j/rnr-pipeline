@@ -1,7 +1,7 @@
 # Engine manifest — verbatim copies of angkanap's scripts (v1.0, v2.0) + our own local patch (v2.1_local). Hashes verified by `rnr-pipeline engines`.
 # To adopt a new owner version: copy files into a new scripts/engines/<id>/, add an entry here, switch `active`, update docs/ENGINE_VERSIONS.md.
 # A local patch gets its own dir + PATCH.diff + `base`/`patched_files` here; never edit an owner version in place.
-active: v2.3_local
+active: v2.4_local
 engines:
   v1.0:
     dir: scripts/engines/v1.0_rnr_processing
@@ -154,3 +154,39 @@ engines:
       sha256: 51a8ec691f4290080fdb3af0e5ee7542cd33b1dc409d0aee296e6e2826f74a46
       bytes: 23817
       source_mtime: 2026-12-04 16:57
+  v2.4_local:
+    base: v2.3_local
+    dir: scripts/engines/v2.4_local_valid_output
+    entry: rnr_processing_apibuffer_water15pct_pond1rai_ndwiFebMedian3y_building_canopy_droplines.py
+    files:
+    - bytes: 4975
+      file: build_ndwi_feb_median_thailand.py
+      sha256: cd98f7aa4878cb8e1bcc6b04574bab955118a5b433a92e834fe4c0acfb3ec4b5
+      source_mtime: 2026-12-04 16:57
+    - bytes: 94884
+      file: rnr_processing.py
+      sha256: 67c1a3fdb0c7ebd7650f9da5b606bbf42116792bef892111414792ba2f4480ff
+      source_mtime: patched locally 2026-12-08
+    - bytes: 26602
+      file: rnr_processing_apibuffer_water15pct_pond1rai_ndwiFebMedian3y_building_canopy_droplines.py
+      sha256: b5411d0a29567eed5dfd09dd4e51e92ade816c8b32319dd9d5b2b573d390756f
+      source_mtime: patched locally 2026-12-15
+    - bytes: 97019
+      file: rnr_processing_circle.py
+      sha256: 1bd4799968fe83e644ce39a408de0206267b96c28f1dd9c7602dbc47ff3b89ab
+      source_mtime: 2026-12-01 15:41
+    - bytes: 23817
+      file: rnr_pw_apibuffer_water15pct_pond1rai_ndwiFebMedian3y.py
+      sha256: 51a8ec691f4290080fdb3af0e5ee7542cd33b1dc409d0aee296e6e2826f74a46
+      source_mtime: 2026-12-04 16:57
+    kind: single-province
+    patched_files:
+    - rnr_processing_apibuffer_water15pct_pond1rai_ndwiFebMedian3y_building_canopy_droplines.py
+    source: v2.3_local + a validity repair of the output geometries (ours, NOT the owner's) — see PATCH_valid_output_vs_v2.3.diff
+    status: local patch of v2.0
+    summary: 'v2.3_local + repair_invalid(): output geometries that are not valid (a safe_difference fallback
+      can return one; the common-db-service rejects it with HTTP 422) are repaired with make_valid, only those,
+      and listed in the summary (repaired_invalid_geometry). Same logic, same output name and version_tag
+      as v2.0 (state family unchanged).'
+    supports_only_ids: true
+    version_tag: rnr_apibuffer_water15pct_pond1rai_ndwiFebMedian3y_building_canopy_droplines

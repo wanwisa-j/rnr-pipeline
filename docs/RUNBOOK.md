@@ -42,6 +42,13 @@ Buffer plots are not analysed: whole buffer = rice. Parcel plots get water / bui
   The client is vendored unmodified in `src/common_db_client/`. The `rnr` resource has no delete verb: rows are never deleted.
 - Both need `--apply` and `RNR_ALLOW_DB_WRITE=1`; without them it is a dry-run.
 
+## First load of a year into rnr (done for 2026 on 2026-12-15)
+`sync-db --year <y> --db-access service --apply` (with `RNR_ALLOW_DB_WRITE=1`), one province after another; a failed province is reported and the run goes on
+(upserts are idempotent: just run the failed province again). Before a real load: `count` the year through the service, run one province against the
+service with `dry_run` first, then one small province for real and read it back. 2026: 8,891,538 rows in ~37 min (~3,500 rows/s at batch 1,000).
+The service rejects an invalid geometry with HTTP 422 for the whole 1,000-row batch: since engine v2.4_local the engine repairs invalid output geometries
+(`repaired_invalid_geometry` in its summary lists them).
+
 ## Dagster
 `dagster/RNR` in gip-geospatial-orchestrator runs `scripts/rnr_delta_host.sh` over SSH (`docker run --network host`, CPU/RAM limits):
 chain `doae → rnr → flood → flood assessment`. Settings and the dev test steps: `docs/pipelines/rnr.md` of that repo.

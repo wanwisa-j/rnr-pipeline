@@ -2,7 +2,7 @@
 # Inputs are READ-ONLY references to the owner's locations; nothing here writes to them.
 
 year: 2026
-engine: v2.3_local                       # id from scripts/engines/VERSIONS.yaml (v1.0 baseline, v2.0 owner's latest, v2.3_local = v2.0 + local fixes + --only-ids for delta runs)
+engine: v2.4_local                       # id from scripts/engines/VERSIONS.yaml (v1.0 baseline, v2.0 owner's latest, v2.3_local = v2.0 + local fixes + --only-ids for delta runs)
 doae_api_base: http://172.23.68.71:3001   # same common-db API as drought (00_prepare_plots.py)
 
 inputs:                          # v1.0 reads these; v2.0 has its own paths built in (same sources)

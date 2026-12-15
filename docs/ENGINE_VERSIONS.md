@@ -11,7 +11,8 @@ Manifest ที่โค้ดอ่านจริง: [`scripts/engines/VERSIO
 | **v2.0** | `scripts/engines/v2.0_apibuffer_ndwi_droplines/` | `rnr_processing_apibuffer_water15pct_pond1rai_ndwiFebMedian3y_building_canopy_droplines.py` | 2026-12-04 | ล่าสุดของพี่เจ้าของ (สำเนาตรงต้นฉบับ) — มี 2 จุดที่ทำให้รัน 77 จังหวัดไม่ผ่าน ดูด้านล่าง |
 | **v2.1_local** | `scripts/engines/v2.1_local_robust_difference/` | (v2.0 + แพตช์ 1 จุด) | 2026-12-08 | **ของเรา ไม่ใช่ของพี่** — กัน `TopologyException` ต่อแปลง |
 | **v2.2_local** | `scripts/engines/v2.2_local_fast_rice_difference/` | (v2.1_local + แพตช์ rice difference) | 2026-12-08 | ของเรา; ลอจิกเดียวกับ v2.0 ผลเท่ากัน เร็วกว่า |
-| **v2.3_local** | `scripts/engines/v2.3_local_delta_ids/` | (v2.2_local + `--only-ids`) | 2026-12-15 | **active** — ลอจิกเดียวกับ v2.2; เพิ่มอาร์กิวเมนต์ `--only-ids` ให้รันเฉพาะ id ที่ระบุ (ใช้กับ `delta`) และรองรับรอบที่ไม่มี parcel เลย; diff: `PATCH_entry_vs_v2.0.diff` |
+| **v2.3_local** | `scripts/engines/v2.3_local_delta_ids/` | (v2.2_local + `--only-ids`) | 2026-12-15 | ลอจิกเดียวกับ v2.2; เพิ่มอาร์กิวเมนต์ `--only-ids` ให้รันเฉพาะ id ที่ระบุ (ใช้กับ `delta`) และรองรับรอบที่ไม่มี parcel เลย; diff: `PATCH_entry_vs_v2.0.diff` |
+| **v2.4_local** | `scripts/engines/v2.4_local_valid_output/` | (v2.3_local + `repair_invalid`) | 2026-12-15 | **active** — ลอจิกเหมือน v2.3; ก่อนเขียนไฟล์ ซ่อมเฉพาะ geometry ที่ไม่ valid ด้วย `make_valid` (common-db-service ปฏิเสธ geometry ไม่ valid ด้วย 422; พบที่ Phichit แปลง 267890730 'Holes are nested' จาก fallback ของ safe_difference) และรายชื่อที่ซ่อมอยู่ใน summary `repaired_invalid_geometry`; `version_tag` เดิม จึงไม่ต้องรันใหม่ทั้งประเทศ |
 
 v2.0 ไม่ได้แทน v1.0 ทั้งก้อน แต่ **import** ไฟล์อื่นตามชื่อไฟล์ในโฟลเดอร์เดียวกัน จึง copy มาทั้งชุด (self-contained):
 `rnr_pw_apibuffer_…ndwiFebMedian3y.py` (ส่วนน้ำ/NDWI/ดึง API) · `rnr_processing.py` (**= v1.0 ไบต์ต่อไบต์** — ใช้ส่วนอาคาร canopy rice-difference พื้นที่) · `rnr_processing_circle.py` (helper: geojson parser, repair geometry) · `build_ndwi_feb_median_thailand.py` (สร้าง NDWI ทั้งประเทศทีละปี — ไม่ได้ถูกเรียกตอนรัน)
@@ -51,7 +52,7 @@ v2.0 ไม่ได้แทน v1.0 ทั้งก้อน แต่ **impor
 
 ## การตัดสินใจ (2026-12-08)
 1. **รันปี 2026 ด้วย v2.0 ก่อน** ปี 2025 (และชุด v1.0-era) **ไม่ rerun ตอนนี้** — ถ้าเวลาเหลือค่อยกลับมารันชุดเก่าใหม่ด้วย v2.0
-2. **active = v2.3_local** (= v2.2_local + `--only-ids`) (ลอจิกเดียวกับ v2.0 ผลเท่ากัน — ดูหัวข้อด้านบน) **เราตัดสินวิธีรันเอง ไม่ต้องถามพี่**: เลือกตามที่รันเร็วและเหมาะกับ v2.0 โดยอิง v2.0 เท่านั้น
+2. **active = v2.4_local** (= v2.3_local + ซ่อม geometry ไม่ valid ก่อนเขียน) (ลอจิกเดียวกับ v2.0 ผลเท่ากัน — ดูหัวข้อด้านบน) **เราตัดสินวิธีรันเอง ไม่ต้องถามพี่**: เลือกตามที่รันเร็วและเหมาะกับ v2.0 โดยอิง v2.0 เท่านั้น
 3. **อนุญาตให้ปรับของพี่ได้ถ้าจำเป็น** — วิธีที่ใช้: โฟลเดอร์ `v2.0_…` คงเป็นสำเนาตรงต้นฉบับ (hash ตรวจได้); ถ้าต้องแก้สคริปต์ ให้ทำเป็นโฟลเดอร์เวอร์ชันใหม่ (เช่น `v2.1_local`) ที่ระบุ diff และเหตุผลที่ตารางด้านบน ตอนรัน 77 จังหวัดจำเป็นต้องแก้ 2 จุด (ทำเป็น v2.1_local และ v2.2_local ด้านบน) ส่วนที่เหลือปรับที่ wrapper
 4. ที่ wrapper ทำรอบ v2.0 (ไม่แก้สคริปต์ของพี่): map CLI (`--province … --year … --out-root … --ndwi-root … --workers …`); path ผลลัพธ์ที่มี `<VERSION>/`; skip-existing + dry-run; **guard** ปฏิเสธ `/fs2/geodata/rnr` และ `22_RNR_Pipeline/01_output`; **NDWI overlay ของเราเอง** (`data/ndwi_root/<ปี>/grids/` = symlink รายไฟล์ไปยัง store ของพี่ + `_stack/` ที่เขียนได้ — กริดที่ขาดจะถูกสร้างลงโฟลเดอร์ของเรา ไม่แตะ store ของพี่); image เพิ่ม `rasterio requests pystac-client gdal-bin`
 

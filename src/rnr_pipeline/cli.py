@@ -52,7 +52,8 @@ def _open_db(args):
         base = os.environ.get("RNR_SERVICE_URL") or os.environ.get("COMMON_DB_API_BASE_URL")
         if not base:
             sys.exit("--db-access service needs COMMON_DB_API_BASE_URL (or RNR_SERVICE_URL)")
-        return CommonDbClient(base, os.environ.get("COMMON_DB_API_TOKEN") or None)
+        # batch_size 1000 and timeout 150 s: same as flood's build_service_access (geometry payloads are large; API limit 5,000)
+        return CommonDbClient(base, os.environ.get("COMMON_DB_API_TOKEN") or None, batch_size=1000, timeout=150.0)
     url = _db_url(args)
     if not url:
         return None
@@ -196,13 +197,19 @@ def main(argv=None) -> int:
         eng = _open_db(args)
         if eng is None:
             sys.exit("sync-db needs --db-url / RNR_DB_URL, or --db-access service")
-        for pr in provs:
+        for i, pr in enumerate(provs, 1):
             out = engine_output_path(cfg, get_engine(cfg), pr, args.year)
             try:
-                results.append({"province": pr, **sync_file(eng, out, args.year, apply=args.apply, method=args.write_method)})
+                r = {"province": pr, **sync_file(eng, out, args.year, apply=args.apply, method=args.write_method)}
             except (ValidationError, FileNotFoundError, OSError, PermissionError) as exc:
-                results.append({"province": pr, "status": "invalid", "detail": str(exc)})
+                r = {"province": pr, "status": "invalid", "detail": str(exc)}
                 rc = 1
+            except Exception as exc:                          # service / network error: report, go on (upserts are idempotent)
+                r = {"province": pr, "status": "failed", "detail": f"{type(exc).__name__}: {exc}"[:500]}
+                rc = 1
+            print(f"[{i}/{len(provs)}] {pr}: {r.get('status', 'ok')} rows={r.get('rows')} written={r.get('written')} "
+                  f"{r.get('seconds')}s {str(r.get('detail', ''))[:100]}", file=sys.stderr, flush=True)
+            results.append(r)
     elif args.cmd == "all":
         url = _db_url(args)
         for pr in provs:
