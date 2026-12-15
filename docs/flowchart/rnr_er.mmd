@@ -1,0 +1,18 @@
+%% rice_insurance.rnr (existing table) — rendered in rnr_pipeline.html
+erDiagram
+    agriculturist_registration ||--o| rnr : "join on activity_id (+ year)"
+    rnr {
+        text activity_id PK
+        int project_year PK
+        double predicted_rice_area "rai"
+        double predicted_nonrice_area "rai"
+        double probability_rice "area share, 4 dp"
+        double probability_nonrice "area share, 4 dp"
+        geometry geometry_rice "NULL = no rice part"
+        geometry geometry_nonrice "NULL = no non-rice part"
+    }
+    agriculturist_registration {
+        smallint year_ad PK
+        varchar province_name PK
+        bigint activity_id PK
+    }

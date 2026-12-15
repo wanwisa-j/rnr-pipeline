@@ -1,0 +1,156 @@
+# Engine manifest — verbatim copies of angkanap's scripts (v1.0, v2.0) + our own local patch (v2.1_local). Hashes verified by `rnr-pipeline engines`.
+# To adopt a new owner version: copy files into a new scripts/engines/<id>/, add an entry here, switch `active`, update docs/ENGINE_VERSIONS.md.
+# A local patch gets its own dir + PATCH.diff + `base`/`patched_files` here; never edit an owner version in place.
+active: v2.3_local
+engines:
+  v1.0:
+    dir: scripts/engines/v1.0_rnr_processing
+    entry: rnr_processing.py
+    kind: batch
+    source: /fs2/angkanap/22_RNR_Pipeline/00_code
+    status: baseline
+    summary: DOAE API (all) -> EASE grid -> building+water+canopy>=0.25rai masks ->
+      rice=DOAE-mask. Multi-province, skip-existing, memory guard.
+    files:
+    - file: rnr_processing.py
+      sha256: 4b746fc8d60d5dd51b23521ae8c519223c826caf535c9a8c91ad689f4520c8eb
+      bytes: 93425
+      source_mtime: 2026-11-11 15:11
+  v2.0:
+    dir: scripts/engines/v2.0_apibuffer_ndwi_droplines
+    entry: rnr_processing_apibuffer_water15pct_pond1rai_ndwiFebMedian3y_building_canopy_droplines.py
+    kind: single-province
+    version_tag: rnr_apibuffer_water15pct_pond1rai_ndwiFebMedian3y_building_canopy_droplines
+    source: /fs2/angkanap/22_RNR_Pipeline/00_code
+    status: 'active (owner: angkanap, latest 2026-12-04)'
+    summary: API parcel/buffer; NDWI Feb median water cut; building+canopy as v1;
+      drop line slivers <2 m. One province per call.
+    files:
+    - file: rnr_processing_apibuffer_water15pct_pond1rai_ndwiFebMedian3y_building_canopy_droplines.py
+      sha256: c4908246c070a374ef951eae7ac740e1cb2bcf8228bcf0672f7b2c3f82105995
+      bytes: 21380
+      source_mtime: 2026-12-04 18:29
+    - file: rnr_pw_apibuffer_water15pct_pond1rai_ndwiFebMedian3y.py
+      sha256: 51a8ec691f4290080fdb3af0e5ee7542cd33b1dc409d0aee296e6e2826f74a46
+      bytes: 23817
+      source_mtime: 2026-12-04 16:57
+    - file: rnr_processing.py
+      sha256: 4b746fc8d60d5dd51b23521ae8c519223c826caf535c9a8c91ad689f4520c8eb
+      bytes: 93425
+      source_mtime: 2026-11-11 15:11
+    - file: rnr_processing_circle.py
+      sha256: 1bd4799968fe83e644ce39a408de0206267b96c28f1dd9c7602dbc47ff3b89ab
+      bytes: 97019
+      source_mtime: 2026-12-01 15:41
+    - file: build_ndwi_feb_median_thailand.py
+      sha256: cd98f7aa4878cb8e1bcc6b04574bab955118a5b433a92e834fe4c0acfb3ec4b5
+      bytes: 4975
+      source_mtime: 2026-12-04 16:57
+  v2.1_local:
+    dir: scripts/engines/v2.1_local_robust_difference
+    entry: rnr_processing_apibuffer_water15pct_pond1rai_ndwiFebMedian3y_building_canopy_droplines.py
+    kind: single-province
+    version_tag: rnr_apibuffer_water15pct_pond1rai_ndwiFebMedian3y_building_canopy_droplines
+    source: v2.0 + one local patch (ours, NOT the owner's) — see PATCH.diff in the
+      dir
+    status: local patch of v2.0
+    base: v2.0
+    patched_files:
+    - rnr_processing_apibuffer_water15pct_pond1rai_ndwiFebMedian3y_building_canopy_droplines.py
+    summary: 'v2.0 + safe_difference(): a GEOS TopologyException on one parcel in
+      step 5 no longer kills the province (Phichit 2026 failed in v2.0 after ~8 min).
+      Same output folder/name as v2.0; summary JSON gains robust_difference_fallbacks.'
+    files:
+    - file: build_ndwi_feb_median_thailand.py
+      sha256: cd98f7aa4878cb8e1bcc6b04574bab955118a5b433a92e834fe4c0acfb3ec4b5
+      bytes: 4975
+      source_mtime: 2026-12-04 16:57
+    - file: rnr_processing.py
+      sha256: 4b746fc8d60d5dd51b23521ae8c519223c826caf535c9a8c91ad689f4520c8eb
+      bytes: 93425
+      source_mtime: 2026-11-11 15:11
+    - file: rnr_processing_apibuffer_water15pct_pond1rai_ndwiFebMedian3y_building_canopy_droplines.py
+      sha256: 9813bc707b9c46ace05f9251034b526fa0f7f7b6e120b036068071e63acf1ad1
+      bytes: 23244
+      source_mtime: patched locally 2026-12-08
+    - file: rnr_processing_circle.py
+      sha256: 1bd4799968fe83e644ce39a408de0206267b96c28f1dd9c7602dbc47ff3b89ab
+      bytes: 97019
+      source_mtime: 2026-12-01 15:41
+    - file: rnr_pw_apibuffer_water15pct_pond1rai_ndwiFebMedian3y.py
+      sha256: 51a8ec691f4290080fdb3af0e5ee7542cd33b1dc409d0aee296e6e2826f74a46
+      bytes: 23817
+      source_mtime: 2026-12-04 16:57
+  v2.2_local:
+    dir: scripts/engines/v2.2_local_fast_rice_difference
+    entry: rnr_processing_apibuffer_water15pct_pond1rai_ndwiFebMedian3y_building_canopy_droplines.py
+    kind: single-province
+    version_tag: rnr_apibuffer_water15pct_pond1rai_ndwiFebMedian3y_building_canopy_droplines
+    source: v2.0 + two local patches (ours, NOT the owner's) — see PATCH_*.diff in
+      the dir
+    status: local patch of v2.0
+    base: v2.0
+    patched_files:
+    - rnr_processing_apibuffer_water15pct_pond1rai_ndwiFebMedian3y_building_canopy_droplines.py
+    - rnr_processing.py
+    summary: v2.1_local's safe_difference + rice difference subtracting mask PARTS
+      instead of whole-grid unions (same set operation, far less GEOS work). Same
+      output folder/name as v2.0.
+    files:
+    - file: build_ndwi_feb_median_thailand.py
+      sha256: cd98f7aa4878cb8e1bcc6b04574bab955118a5b433a92e834fe4c0acfb3ec4b5
+      bytes: 4975
+      source_mtime: 2026-12-04 16:57
+    - file: rnr_processing.py
+      sha256: 67c1a3fdb0c7ebd7650f9da5b606bbf42116792bef892111414792ba2f4480ff
+      bytes: 94884
+      source_mtime: patched locally 2026-12-08
+    - file: rnr_processing_apibuffer_water15pct_pond1rai_ndwiFebMedian3y_building_canopy_droplines.py
+      sha256: 624ea2e8314b908a5095d44152a918ba7f7666a6b45d1be44d76a88ca3301924
+      bytes: 23393
+      source_mtime: patched locally 2026-12-08
+    - file: rnr_processing_circle.py
+      sha256: 1bd4799968fe83e644ce39a408de0206267b96c28f1dd9c7602dbc47ff3b89ab
+      bytes: 97019
+      source_mtime: 2026-12-01 15:41
+    - file: rnr_pw_apibuffer_water15pct_pond1rai_ndwiFebMedian3y.py
+      sha256: 51a8ec691f4290080fdb3af0e5ee7542cd33b1dc409d0aee296e6e2826f74a46
+      bytes: 23817
+      source_mtime: 2026-12-04 16:57
+  v2.3_local:
+    dir: scripts/engines/v2.3_local_delta_ids
+    entry: rnr_processing_apibuffer_water15pct_pond1rai_ndwiFebMedian3y_building_canopy_droplines.py
+    kind: single-province
+    version_tag: rnr_apibuffer_water15pct_pond1rai_ndwiFebMedian3y_building_canopy_droplines
+    source: v2.2_local + --only-ids and a no-parcel path (ours, NOT the owner's) —
+      see PATCH_*.diff
+    status: local patch of v2.0
+    base: v2.2_local
+    patched_files:
+    - rnr_processing_apibuffer_water15pct_pond1rai_ndwiFebMedian3y_building_canopy_droplines.py
+    - rnr_processing.py
+    supports_only_ids: true
+    summary: 'v2.2_local + `--only-ids FILE` (process only those plots: delta runs)
+      + steps 3-4.5 skipped when the run has no parcel plot (a delta of buffer plots).
+      Same logic and output name as v2.0.'
+    files:
+    - file: build_ndwi_feb_median_thailand.py
+      sha256: cd98f7aa4878cb8e1bcc6b04574bab955118a5b433a92e834fe4c0acfb3ec4b5
+      bytes: 4975
+      source_mtime: 2026-12-04 16:57
+    - file: rnr_processing.py
+      sha256: 67c1a3fdb0c7ebd7650f9da5b606bbf42116792bef892111414792ba2f4480ff
+      bytes: 94884
+      source_mtime: patched locally 2026-12-08
+    - file: rnr_processing_apibuffer_water15pct_pond1rai_ndwiFebMedian3y_building_canopy_droplines.py
+      sha256: 3c2faca7fffd5471fcaa45108fe0f89fd657a42760686e43e5cbbf8b7bc1e037
+      bytes: 25346
+      source_mtime: patched locally 2026-12-15
+    - file: rnr_processing_circle.py
+      sha256: 1bd4799968fe83e644ce39a408de0206267b96c28f1dd9c7602dbc47ff3b89ab
+      bytes: 97019
+      source_mtime: 2026-12-01 15:41
+    - file: rnr_pw_apibuffer_water15pct_pond1rai_ndwiFebMedian3y.py
+      sha256: 51a8ec691f4290080fdb3af0e5ee7542cd33b1dc409d0aee296e6e2826f74a46
+      bytes: 23817
+      source_mtime: 2026-12-04 16:57

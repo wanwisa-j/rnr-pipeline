@@ -1,0 +1,67 @@
+%%{init: {'theme':'neutral'}}%%
+%% Data flow, detailed (version 2026-12-14): Registration and Flood are copied unchanged from the DOAE data flow (2026-12-10), plus RNR and drought (ours).
+%% Same groups and same links as data_flow.mmd (the short version for the vendor); this one only adds detail. One grey look, no colours.
+flowchart LR
+
+    subgraph R["Registration"]
+        direction LR
+        SRC1[["Rice plot registration data<br/>(received daily)"]]
+        REG[("agriculturist_registration<br/>1 row = 1 plot")]
+        FI[("farmer_info<br/>1 row = 1 plot")]
+        PSH[("public_status_history<br/>first value and each change<br/>of public_status")]
+        SRC1 --> REG
+        REG -. "year_ad + activity_id" .- FI
+        REG -. "year_ad + activity_id" .- PSH
+    end
+
+    subgraph F["Flood"]
+        direction LR
+        SRC2[["GISTDA<br/>satellite flood extents"]]
+        FG[("flood_gistda")]
+        FSYS["Flood assessment"]
+        OBS[("flood_observations<br/>1 row = 1 plot x 1 flood date")]
+        EVT[("flood_events<br/>1 row = 1 round that<br/>meets the criteria")]
+        SUM[("flood_summary<br/>1 row = 1 plot<br/>damaged / flooded / no_observation")]
+        SRC2 --> FG --> FSYS --> OBS --> EVT --> SUM
+    end
+
+    subgraph RN["RNR (ของเรา)"]
+        direction LR
+        P0["Phase 0: guard + plan<br/>not the production output,<br/>skip / lock / run budget"]
+        IN[["Inputs read-only:<br/>water vector, NDWI Feb median 2022-24,<br/>building + canopy vectors (per EASE grid)"]]
+        ENG["Phase 1: engine v2.3_local<br/>parcel: cut permanent water, building, canopy<br/>buffer: the whole parcel is rice"]
+        OUT[("geoparquet per province-year<br/>test-result/VERSION/year/")]
+        VAL["Phase 2: validate<br/>schema, unique id, areas, geometry"]
+        RT[("rnr<br/>1 row = 1 plot-season<br/>existing table; real write not enabled")]
+        P0 --> ENG --> OUT --> VAL
+        IN --> ENG
+        VAL -. "sync (gated, dry-run default)" .-> RT
+    end
+
+    subgraph D["Drought (ของเรา)"]
+        direction LR
+        S2[["Sentinel-2 imagery"]]
+        SM[["Spire soil moisture"]]
+        DP[("drought_plots<br/>1 row = 1 plot we analyse")]
+        EXT["Extract satellite series<br/>vegetation index + soil moisture"]
+        PRED["Predict drought probability<br/>at plant age 20, 30, 60 ... 180 days"]
+        DF[("drought_feature<br/>probability at each plant age")]
+        DEC["Decide status"]
+        DS[("drought_summary<br/>1 row = 1 plot still assessed<br/>monitoring / drought /<br/>need_to_confirm / non_drought")]
+        DP --> EXT --> PRED --> DF --> DEC --> DS
+        S2 --> EXT
+        SM --> EXT
+    end
+
+    REG -- "plots and dates" --> FSYS
+    REG -- "plots (read via API)" --> P0
+    RT -. "used in flood<br/>(legacy batch today)" .-> FSYS
+    REG -- "plots and dates" --> DP
+    SUM -- "damaged = leaves<br/>(unless already drought<br/>or non_drought)" --> DP
+
+    classDef grey fill:#EEF3F8,stroke:#7B8CA3,color:#0B2540
+    class SRC1,SRC2,REG,FI,PSH,FG,FSYS,OBS,EVT,SUM,P0,IN,ENG,OUT,VAL,RT,S2,SM,DP,EXT,PRED,DF,DEC,DS grey
+    style R fill:#F7F9FB,stroke:#7B8CA3
+    style F fill:#F7F9FB,stroke:#7B8CA3
+    style RN fill:#F7F9FB,stroke:#7B8CA3
+    style D fill:#F7F9FB,stroke:#7B8CA3

@@ -1,0 +1,177 @@
+%%{init: {'theme':'neutral'}}%%
+%% ER Diagram (All, version 2026-12-14, same as the drought page): the DOAE tables are copied unchanged from the DOAE er_diagram.mmd (version 2026-12-10) + our drought tables + rnr (no colours: all grey)
+erDiagram
+
+    agriculturist_registration {
+        text year_ad PK "crop year (AD), e.g. 2026"
+        text province_name PK "province name (Thai)"
+        text activity_id PK "plot id"
+        text amphur_name "district"
+        text tambon_name "sub-district"
+        text breed_code "rice variety code"
+        text breed_name "rice variety name"
+        date plantation_date "planting date"
+        date produce_date "expected harvest date"
+        text public_status "current area-check result"
+        text ref_farmbook "old activity_id when the plot was registered again"
+        date crop_cycle_end_date "last day of this season, empty if none"
+        text crop_cycle_end_reason "next_planting_round or empty"
+        text next_activity_id "the later round that ended this one"
+        text geometry_type "parcel = surveyed shape, buffer = approximate circle"
+        geometry geom "plot shape, MultiPolygon EPSG:4326"
+    }
+
+    farmer_info {
+        text year_ad PK "crop year (AD)"
+        text activity_id PK "plot id"
+        text profile_idcard "national ID (mock in the sample)"
+        text profile_area_id "farmer plot id"
+        text doc_type_id "land title document type"
+        text doc_rai "titled area (rai / ngan / wa)"
+        text act_rai "planted area (rai / ngan / wa)"
+        text ref_farmbook "old activity_id when registered again"
+    }
+
+    public_status_history {
+        int fid PK "row number"
+        text year_ad "with activity_id and target_date: unique"
+        text activity_id
+        text province_name
+        text public_status "value as sent, empty = no value"
+        date target_date "data date the value belongs to"
+        date update_act_date
+        timestamp created_at
+    }
+
+    flood_gistda {
+        date file_date "satellite image date"
+        text family "satellite family"
+        text pv_tn "province (GISTDA)"
+        real flood_area "area value from GISTDA"
+        geometry geom "flood extent, MultiPolygon EPSG:4326"
+    }
+
+    flood_observations {
+        text year_ad FK
+        text province_name FK
+        text activity_id FK
+        date flood_date "date flooding was detected"
+        real flood_percent "0-100"
+        real flood_area "rai"
+        text event_id FK "event this date belongs to, empty if none"
+    }
+
+    flood_events {
+        text year_ad FK
+        text province_name FK
+        text activity_id FK
+        text event_id PK "event id"
+        date first_flood_date
+        date last_flood_date
+        real max_flood_percent
+        int total_flood_days
+    }
+
+    flood_summary {
+        text year_ad PK, FK
+        text province_name PK, FK
+        text activity_id PK, FK
+        text flood_status "damaged / flooded / no_observation"
+        real predicted_flood_area "rai"
+        real predicted_nonflood_area "rai"
+    }
+
+    drought_plots {
+        text year_ad PK, FK "same key as registration"
+        text province_name PK, FK
+        text activity_id PK, FK
+        text amphur_name
+        text tambon_name
+        date plantation_date "4 bytes, followed daily from registration"
+        date produce_date "4 bytes"
+        varchar(16) plantation_harvest_group "e.g. May_to_Nov"
+        varchar(16) geom_hash "shape fingerprint; the shape is read from registration"
+        varchar(10) geometry_type "parcel / buffer (same values as registration)"
+        varchar(40) source_table
+        boolean flood_exit "1 byte, damaged: rows below are deleted"
+        boolean registration_exit "1 byte, vanished from registration"
+        date created_at "4 bytes"
+        date updated_at "4 bytes"
+    }
+
+    drought_summary {
+        text year_ad PK, FK
+        text province_name PK, FK
+        text activity_id PK, FK
+        varchar(15) drought_status "monitoring / drought / need_to_confirm / non_drought"
+        real confidence "float32, 0-1, NULL = not enough data"
+        date updated_status_at "4 bytes"
+    }
+
+    drought_feature {
+        text year_ad PK, FK
+        text province_name PK, FK
+        text activity_id PK, FK
+        date last_vi_date "4 bytes, extraction bookmark"
+        date last_sm_date "4 bytes, extraction bookmark"
+        date last_era5_date "4 bytes"
+        smallint max_cutoff_done "int16, 20..180"
+        real prob_p20_to_p180 "float32 x 7, frozen once stored"
+        date last_predict_date "4 bytes"
+        boolean skip_future "1 byte, result final"
+        varchar(16) model_group
+        date confirmed_at "4 bytes"
+        date updated_at "4 bytes"
+    }
+
+    drought_run {
+        bigint id PK "identity, append-only run log"
+        text year_ad
+        date as_of "data date of the run"
+        text model_version "plug-in model, kept here"
+        text mode "incremental / full / reset_for_new_model"
+        text status "success / failed / aborted"
+        text_array provinces
+        int n_plots_and_status_counts "state of the year after the run"
+        boolean check_ok
+        text run_dir "relative to the data root"
+        text idempotency_key "unique per attempt"
+        date created_at
+    }
+
+    rnr {
+        text project_year PK "crop year (AD) = year_ad of registration"
+        text activity_id PK "plot id, unique within a year (2025: 9,647,123 rows, 0 duplicates)"
+        real predicted_rice_area "rai"
+        real predicted_nonrice_area "rai"
+        real probability_rice "NULL in 2025 (area share if computed)"
+        real probability_nonrice "NULL in 2025 (area share if computed)"
+        geometry geometry_rice "NULL = no rice part"
+        geometry geometry_nonrice "NULL = no non-rice part"
+    }
+
+    agriculturist_registration |o--o| farmer_info : "year_ad + activity_id"
+    agriculturist_registration |o..o{ public_status_history : "year_ad + activity_id (rows stay after a plot is cancelled)"
+    agriculturist_registration ||--o{ flood_observations : "a plot can be flooded on many dates"
+    agriculturist_registration ||--o{ flood_events : "a plot can have many events"
+    agriculturist_registration ||--|| flood_summary : "one flood result per plot"
+    flood_events |o--o{ flood_observations : "event_id (a date may have no event)"
+    agriculturist_registration ||--o| drought_plots : "FK (same key)"
+    flood_summary ||..o| drought_plots : "damaged = plot leaves drought assessment, unless already drought or non_drought"
+    drought_plots ||--o| drought_summary : "1 : 1"
+    drought_plots ||--o| drought_feature : "1 : 1"
+    agriculturist_registration ||--o| rnr : "year_ad = project_year + activity_id (no province in the rnr key)"
+    rnr |o..o{ flood_events : "rice-only flood: geometry_nonrice is cut from the event geometry (legacy batch today; daily flow not yet)"
+
+    style agriculturist_registration fill:#EEF3F8,stroke:#7B8CA3,stroke-width:2px
+    style farmer_info fill:#EEF3F8,stroke:#7B8CA3,stroke-width:2px
+    style public_status_history fill:#EEF3F8,stroke:#7B8CA3,stroke-width:2px
+    style flood_gistda fill:#EEF3F8,stroke:#7B8CA3,stroke-width:2px
+    style flood_observations fill:#EEF3F8,stroke:#7B8CA3,stroke-width:2px
+    style flood_events fill:#EEF3F8,stroke:#7B8CA3,stroke-width:2px
+    style flood_summary fill:#EEF3F8,stroke:#7B8CA3,stroke-width:2px
+    style drought_plots fill:#EEF3F8,stroke:#7B8CA3,stroke-width:2px
+    style drought_summary fill:#EEF3F8,stroke:#7B8CA3,stroke-width:2px
+    style drought_feature fill:#EEF3F8,stroke:#7B8CA3,stroke-width:2px
+    style drought_run fill:#EEF3F8,stroke:#7B8CA3,stroke-width:2px
+    style rnr fill:#EEF3F8,stroke:#7B8CA3,stroke-width:2px

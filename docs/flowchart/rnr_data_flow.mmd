@@ -1,0 +1,64 @@
+%% RNR pipeline flow (rendered in rnr_pipeline.html)
+flowchart TB
+    subgraph PRE["Phase 0 — Guard and plan (before the run)"]
+        direction LR
+        GUARD{"output root = prod / owner's?<br/>/fs2/geodata/rnr, 01_output"}
+        REFUSE["refuse<br/>PermissionError"]
+        SKIP{"output exists?"}
+        RUNENG["run active engine (v2.0)<br/>subprocess, log to logs/<br/>own ndwi_root: symlinks + _stack"]
+        GUARD -- "yes, no flag" --> REFUSE
+        GUARD -- "no" --> SKIP
+        SKIP -- "no / --force" --> RUNENG
+    end
+    subgraph UP["Upstream inputs (read-only)"]
+        direction LR
+        API{{"DOAE / common-db API<br/>geometry_type = parcel | buffer"}}
+        WAT[["water vector per EASE grid"]]
+        NDWI[["NDWI Feb median 2022-24<br/>owner's store, 27 GB"]]
+        BC[["building / canopy vectors<br/>per EASE grid"]]
+    end
+    subgraph ENG["Phase 1 — Engine v2.0: apibuffer + NDWI water + building/canopy + drop lines (owner: angkanap)"]
+        direction TB
+        F1["1. fetch parcel and buffer<br/>buffer = whole parcel is rice"]
+        W31["3.1 water in parcel: water % and ponds"]
+        W32["3.2-3.3 water >= 15 %: check all ponds<br/>else pond >= 1 rai: check, < 1 rai: cut"]
+        W35["3.4-3.5 NDWI median >= 0.2 in 2 of 3 years: cut<br/>else back to rice"]
+        B4["4. building + canopy (>= 0.25 rai)<br/>subtracted from the water-cut parcel"]
+        L45["4.5 drop rice parts narrower than 2 m"]
+        OUT[("VERSION/year/rnr_prov_year_filter0.25rai_grid_database.geoparquet<br/>1 row = 1 plot: geometry_rice + geometry_nonrice")]
+        F1 --> W31 --> W32 --> W35 --> B4 --> L45 --> OUT
+    end
+    subgraph POST["Phase 2 — Validate and sync (after the run)"]
+        direction LR
+        VAL["validate<br/>schema, unique id, year,<br/>areas >= 0, polygon types"]
+        DRY{"--apply ?"}
+        DRYOUT["dry-run: stats only"]
+        SYNC["sync: upsert on (project_year, activity_id)<br/>1 transaction per file<br/>probability = area share, empty geometry to NULL<br/>non-SQLite needs RNR_ALLOW_DB_WRITE=1"]
+        VAL --> DRY
+        DRY -- "no (default)" --> DRYOUT
+        DRY -- "yes" --> SYNC
+    end
+    subgraph DB["DB: rice_insurance (existing table, no real write yet)"]
+        direction LR
+        RN[("rnr<br/>owner: flood-insurance-assessment<br/>key project_year + activity_id")]
+    end
+    RUNENG --> F1
+    API --> F1
+    WAT --> W31
+    NDWI --> W35
+    BC --> B4
+    SKIP -. "exists: skip run" .-> VAL
+    OUT --> VAL
+    SYNC -. "gated: not enabled" .-> RN
+    classDef up fill:#EEF3F8,stroke:#7B8CA3,color:#0B2540
+    classDef ours fill:#E3F4EE,stroke:#12A67A,color:#0B2540
+    classDef dbs fill:#E1F0FA,stroke:#007ABE,color:#0B2540
+    classDef dec fill:#FFF4DC,stroke:#E0A200,color:#0B2540
+    classDef ml fill:#F0EDFE,stroke:#7C6CF0,color:#0B2540
+    classDef rred fill:#FDECEC,stroke:#E5484D,color:#0B2540
+    class API,WAT,NDWI,BC up
+    class F1,W31,W32,W35,B4,L45,VAL,RUNENG,DRYOUT ours
+    class OUT,RN dbs
+    class GUARD,SKIP,DRY dec
+    class SYNC ml
+    class REFUSE rred

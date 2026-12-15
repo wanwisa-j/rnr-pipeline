@@ -1,0 +1,27 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "rnr-pipeline"
+version = "0.1.0"
+description = "Rice / Non-rice (RNR) split of DOAE plots: engine wrapper, validation, DB sync"
+requires-python = ">=3.10"
+dependencies = [
+    "numpy", "pandas>=2.0", "geopandas>=1.0", "shapely>=2.0", "pyproj", "pyarrow",
+    "psutil", "PyYAML>=6.0", "sqlalchemy>=2.0", "rasterio", "requests", "pystac-client",
+]
+
+[project.optional-dependencies]
+postgres = ["psycopg2-binary"]
+dev = ["pytest>=8.0"]
+
+[project.scripts]
+rnr-pipeline = "rnr_pipeline.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]

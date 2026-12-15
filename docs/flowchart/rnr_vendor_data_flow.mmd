@@ -1,0 +1,54 @@
+%%{init: {'theme':'neutral'}}%%
+%% Data flow, short (version 2026-12-14), for the vendor: Registration, Flood and Drought are the DOAE data flow (2026-12-10) unchanged, plus RNR (ours).
+%% Same groups and same links as data_flow_pipeline.mmd (the detailed version). One grey look, no colours.
+flowchart LR
+
+    subgraph R["Registration"]
+        direction LR
+        SRC1[["Rice plot registration data<br/>(received daily)"]]
+        REG[("agriculturist_registration<br/>1 row = 1 plot")]
+        FI[("farmer_info<br/>1 row = 1 plot")]
+        PSH[("public_status_history<br/>first value and each change<br/>of public_status")]
+        SRC1 --> REG
+        REG -. "year_ad + activity_id" .- FI
+        REG -. "year_ad + activity_id" .- PSH
+    end
+
+    subgraph F["Flood"]
+        direction LR
+        SRC2[["GISTDA<br/>satellite flood extents"]]
+        FG[("flood_gistda")]
+        FSYS["Flood assessment"]
+        OBS[("flood_observations<br/>1 row = 1 plot x 1 flood date")]
+        EVT[("flood_events<br/>1 row = 1 round that<br/>meets the criteria")]
+        SUM[("flood_summary<br/>1 row = 1 plot<br/>damaged / flooded / no_observation")]
+        SRC2 --> FG --> FSYS --> OBS --> EVT --> SUM
+    end
+
+    subgraph RN["RNR (ของเรา)"]
+        direction LR
+        RP["Processing system<br/>per-plot rice / non-rice split"]
+        RT[("rnr<br/>1 row = 1 plot result<br/>rice and non-rice area + shape")]
+        RP --> RT
+    end
+
+    subgraph D["Drought"]
+        direction LR
+        DP[("drought_plots<br/>1 row = 1 plot")]
+        DSYS["Drought model"]
+        DS[("drought_summary<br/>1 row = 1 plot still assessed<br/>monitoring / drought /<br/>need_to_confirm / non_drought")]
+        DP --> DSYS --> DS
+    end
+
+    REG -- "plots and dates" --> FSYS
+    REG -- "plots" --> RP
+    RT -. "used in flood<br/>(legacy batch today)" .-> FSYS
+    REG -- "plots and dates" --> DP
+    SUM -- "damaged = leaves<br/>(unless already drought<br/>or non_drought)" --> DP
+
+    classDef grey fill:#EEF3F8,stroke:#7B8CA3,color:#0B2540
+    class SRC1,SRC2,REG,FI,PSH,FG,FSYS,OBS,EVT,SUM,RP,RT,DP,DSYS,DS grey
+    style R fill:#F7F9FB,stroke:#7B8CA3
+    style F fill:#F7F9FB,stroke:#7B8CA3
+    style RN fill:#F7F9FB,stroke:#7B8CA3
+    style D fill:#F7F9FB,stroke:#7B8CA3

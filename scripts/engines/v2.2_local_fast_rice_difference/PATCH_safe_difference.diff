@@ -1,0 +1,64 @@
+--- ../v2.0_apibuffer_ndwi_droplines/rnr_processing_apibuffer_water15pct_pond1rai_ndwiFebMedian3y_building_canopy_droplines.py	2026-12-04 18:29:02.742674915 +0700
++++ rnr_processing_apibuffer_water15pct_pond1rai_ndwiFebMedian3y_building_canopy_droplines.py	2026-12-08 17:00:11.852817987 +0700
+@@ -1,5 +1,6 @@
+ #!/usr/bin/env python3
+-"""RNR full processing = permanent-water (rnr_pw main version) + building & canopy (rnr_processing.py)
++"""[v2.2_local = v2.0 + TWO local patches (ours, not the owner's): (1) safe_difference() around the per-parcel difference in step 5, (2) rice difference done part-by-part in rnr_processing.py (v2.0: 1,219 s on Ubon, never finished on Amnat Charoen); see PATCH_*.diff]
++RNR full processing = permanent-water (rnr_pw main version) + building & canopy (rnr_processing.py)
+ + drop line slivers after all cuts  (user 2026-12-04).
+ 
+ VERSION "rnr_apibuffer_water15pct_pond1rai_ndwiFebMedian3y_building_canopy_droplines"
+@@ -133,6 +134,34 @@
+     return out, int(line.sum()), float(shapely.area(pu[line]).sum() / pw.RAI)
+ 
+ 
++# ---------------------------------------------------------------- LOCAL PATCH (v2.1_local, not the owner's)
++ROBUST_FALLBACKS = []          # (activity_id, step) for every parcel that needed a fallback
++
++
++def safe_difference(o, r, aid=None):
++    """shapely.difference(o, r), but a GEOS TopologyException on one parcel no longer kills the whole province.
++    v2.0 raised on e.g. Phichit 2026 ("Ring edge missing") after ~8 min of work. Fallback chain, each step only
++    after the previous one raised: (1) make_valid both, (2) make_valid + buffer(0), (3) make_valid + set_precision
++    1e-9 deg (~0.1 mm). Every fallback is counted and listed in the summary; if all fail the error names the parcel."""
++    try:
++        return shapely.difference(o, r)
++    except shapely.errors.GEOSException as first:
++        err = first
++    for step in ("make_valid", "buffer0", "precision_1e-9"):
++        try:
++            a, b = shapely.make_valid(o), shapely.make_valid(r)
++            if step == "buffer0":
++                a, b = shapely.buffer(a, 0), shapely.buffer(b, 0)
++            elif step == "precision_1e-9":
++                a, b = shapely.set_precision(a, 1e-9), shapely.set_precision(b, 1e-9)
++            out = shapely.difference(a, b)
++            ROBUST_FALLBACKS.append((str(aid), step))
++            return out
++        except shapely.errors.GEOSException as e:
++            err = e
++    raise RuntimeError(f"difference failed for activity_id={aid} after all fallbacks: {err}")
++
++
+ def main():
+     ap = argparse.ArgumentParser()
+     ap.add_argument("--province", required=True, help="DOAE API province name, e.g. 'Ang Thong'")
+@@ -320,8 +349,8 @@
+     hr = base._rice.notna().values
+     orig = np.array(base.geometry, dtype=object)
+     rg = np.array([g if h else None for g, h in zip(base._rice, hr)], dtype=object)
+-    non = np.array([rp._to_polygon_geom(shapely.difference(o, r)) if h else o for o, r, h in zip(orig, rg, hr)],
+-                   dtype=object)
++    non = np.array([rp._to_polygon_geom(safe_difference(o, r, aid)) if h else o
++                    for aid, o, r, h in zip(base.activity_id.values, orig, rg, hr)], dtype=object)
+     empty = shapely.Polygon()
+     rg = np.array([g if rp._is_valid_polygon_geom(g) else empty for g in rg], dtype=object)
+     non = np.array([g if rp._is_valid_polygon_geom(g) else empty for g in non], dtype=object)
+@@ -375,6 +404,7 @@
+         "buffer_nonrice_rai": round(float(na[gt == "buffer"].sum()), 4),
+         "area_diff_rai": round(doae_rai - float(ra.sum() + na.sum()), 4),
+         "drop_lines": {"width_m": a.line_width, **sl},
++        "robust_difference_fallbacks": {"count": len(ROBUST_FALLBACKS), "by_step": {k: sum(1 for _, x in ROBUST_FALLBACKS if x == k) for k in sorted({x for _, x in ROBUST_FALLBACKS})}, "activity_ids": [a_ for a_, _ in ROBUST_FALLBACKS][:50]},
+         "minutes": round((time.time() - T) / 60, 1),
+     }
+     print(json.dumps(summ, indent=1, ensure_ascii=False))

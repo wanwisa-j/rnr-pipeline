@@ -1,0 +1,22 @@
+services:
+  rnr:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: rnr-pipeline:dev
+    container_name: rnr-pipeline-${USER:-dev}
+    working_dir: /workspaces/rnr-pipeline
+    # run as the host user so files in test-result/ and logs/ are owned by you, not root
+    user: "${USER_UID:-1000}:${USER_GID:-1000}"
+    environment:
+      - HOME=/tmp
+      - PYTHONPATH=/workspaces/rnr-pipeline/src
+      # DB sync target — unset by default (dry-run / no DB). Put a TEST url in your own .env, never prod by accident.
+      - RNR_DB_URL=${RNR_DB_URL:-}
+      - COMMON_DB_API_BASE_URL=${COMMON_DB_API_BASE_URL:-http://172.23.68.71:3001}
+    volumes:
+      - .:/workspaces/rnr-pipeline
+      # engine inputs / outputs use absolute NAS paths: mount at the same path (read-only for the originals)
+      - /fs2:/fs2:ro
+      - /fs6:/fs6:ro
+      - /fs8:/fs8

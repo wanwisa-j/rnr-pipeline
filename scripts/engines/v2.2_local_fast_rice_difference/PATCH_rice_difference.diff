@@ -1,0 +1,57 @@
+--- ../v2.0_apibuffer_ndwi_droplines/rnr_processing.py	2026-11-11 15:11:15.480427904 +0700
++++ rnr_processing.py	2026-12-08 17:00:32.461817027 +0700
+@@ -1281,23 +1281,41 @@
+         )
+         return out
+ 
+-    # STRtree built on original geometry positions (conservative — never misses real intersections).
+-    tree = _shapely.STRtree(orig_geoms)
+-
++    # ---- LOCAL PATCH (v2.2_local, not the owner's) ------------------------------------------------------
++    # v2.0 subtracted each per-grid mask (one huge union of every building/canopy/water piece of the grid) from
++    # every parcel touching it: GEOS re-noded the whole mask for every parcel, so cost ~ parcels x mask size
++    # (Ubon 2026: 1,219 s; Amnat Charoen 2026 never finished in 35 min).  Here every mask is split into its
++    # polygon parts, and each parcel only subtracts the union of the parts that actually touch it.
++    # Same set operation: parcel - (M1 u M2 ...) == parcel - union(parts of M1, M2 ... that intersect the parcel),
++    # because parts that do not intersect the parcel cannot change it.
++    mask_geoms = [
++        g for g in merged_feature_gdf.geometry
++        if g is not None and not g.is_empty and g.geom_type in _POLY_TYPES
++    ]
++    masks_processed = len(mask_geoms)
+     total_candidates = 0
+-    masks_processed = 0
+-
+-    for mask_geom in merged_feature_gdf.geometry:
+-        if mask_geom is None or mask_geom.is_empty or mask_geom.geom_type not in _POLY_TYPES:
+-            continue
+-        candidate_idxs = tree.query(mask_geom, predicate="intersects")
+-        total_candidates += len(candidate_idxs)
+-        masks_processed += 1
+-        for idx in candidate_idxs:
++    if mask_geoms:
++        parts = _shapely.get_parts(np.array(mask_geoms, dtype=object))
++        parts = parts[~_shapely.is_empty(parts)]
++        part_tree = _shapely.STRtree(parts)
++        parcel_idx, part_idx = part_tree.query(orig_geoms, predicate="intersects")
++        total_candidates = len(parcel_idx)
++        order = np.argsort(parcel_idx, kind="stable")
++        parcel_idx, part_idx = parcel_idx[order], part_idx[order]
++        split_at = np.flatnonzero(np.diff(parcel_idx)) + 1
++        for grp_parcels, grp_parts in zip(np.split(parcel_idx, split_at), np.split(part_idx, split_at)):
++            if len(grp_parcels) == 0:           # no parcel touches any mask part
++                continue
++            idx = grp_parcels[0]
+             cur = current_geoms[idx]
+             if cur is None or cur.is_empty:
+                 continue
+-            diff = _shapely.difference(cur, mask_geom)
++            cut = parts[grp_parts]
++            cut_geom = cut[0] if len(cut) == 1 else _shapely.union_all(cut)
++            try:
++                diff = _shapely.difference(cur, cut_geom)
++            except _shapely.errors.GEOSException:      # invalid input: same fallback idea as v2.1_local
++                diff = _shapely.difference(_shapely.make_valid(cur), _shapely.make_valid(cut_geom))
+             current_geoms[idx] = _to_polygon_geom(diff)
+ 
+     valid_arr = np.array([_is_valid_polygon_geom(g) for g in current_geoms])

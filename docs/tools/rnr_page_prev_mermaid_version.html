@@ -1,0 +1,537 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>RNR Pipeline</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+Thai:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{
+  color-scheme:light;
+  --bg:#FFFFFF;--navy:#004370;--blue:#007ABE;--blue-d:#005F96;--gold:#FFC000;
+  --fg1:#0B2540;--fg2:#455B73;--fg3:#5F7389;
+  --line:#E1E9F2;--line2:#CDD9E6;--tint:rgba(0,122,190,.08);
+  --card:#FFFFFF;--r:18px;--sidebar-w:240px;
+  --shadow:0 1px 2px rgba(11,37,64,.05),0 12px 32px rgba(11,37,64,.07);
+  --sans:'Inter','Noto Sans Thai',system-ui,sans-serif;
+  --mono:'JetBrains Mono',ui-monospace,monospace;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;overflow:hidden;font-family:var(--sans);font-size:14px;-webkit-font-smoothing:antialiased}
+body{color:var(--fg1);background:var(--bg);display:flex}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+.sidebar{
+  width:var(--sidebar-w);flex-shrink:0;display:flex;flex-direction:column;
+  background:#fff;border-right:1px solid var(--line);position:relative;z-index:20;
+}
+.brand{padding:22px 18px 20px;display:flex;flex-direction:column;gap:14px;color:#fff;
+  background:radial-gradient(120% 140% at 100% 0%,rgba(0,122,190,.9),transparent 60%),linear-gradient(135deg,#004370,#00294a)}
+.brand-logo{height:30px;width:auto;align-self:flex-start}
+.brand-name{font-size:15px;font-weight:700;letter-spacing:.01em;line-height:1.2}
+.brand-name b{color:var(--gold);font-weight:700}
+.brand-sub{font-family:var(--mono);font-size:10.5px;color:rgba(255,255,255,.78);margin-top:4px}
+.nav-section{padding:18px 12px 6px}
+.nav-label{font-size:10px;letter-spacing:.14em;color:var(--fg3);text-transform:uppercase;padding:0 10px 10px;display:block;font-weight:600}
+.nav-item{
+  display:flex;align-items:center;gap:11px;width:100%;text-align:left;padding:11px 13px;border-radius:12px;margin-bottom:4px;
+  color:var(--fg2);font-size:13px;font-weight:500;transition:background .15s,color .15s,box-shadow .15s;user-select:none;
+}
+.nav-item svg{flex-shrink:0;opacity:.8}
+.nav-item:hover{background:var(--tint);color:var(--blue-d)}
+.nav-item.active{background:var(--blue);color:#fff;font-weight:600;box-shadow:0 8px 20px rgba(0,122,190,.30)}
+.nav-item.active svg{opacity:1}
+.nav-sub{display:none;flex-direction:column;gap:2px;margin:2px 0 6px 22px;padding-left:10px;border-left:2px solid var(--line)}
+.nav-sub.open{display:flex}
+.nav-sub-item{font:inherit;font-size:12.5px;text-align:left;border:0;background:transparent;color:var(--fg2);padding:7px 10px;border-radius:8px;cursor:pointer}
+.nav-sub-item:hover{background:var(--tint);color:var(--blue-d)}
+.nav-sub-item.active{background:rgba(0,122,190,.12);color:var(--blue-d);font-weight:600}
+.df-wrap{background:#fff;border:1px solid var(--line2);border-radius:14px;padding:16px;overflow:auto}
+.df-wrap svg{height:auto}
+.an-sec{display:none}.an-sec.active{display:block}
+.sidebar-footer{margin-top:auto;padding:16px 18px;border-top:1px solid var(--line);display:flex;align-items:center;gap:9px}
+.pulse{width:7px;height:7px;border-radius:50%;background:var(--blue);flex-shrink:0;box-shadow:0 0 0 0 rgba(0,122,190,.5);animation:pulse 2.4s ease-in-out infinite}
+@keyframes pulse{0%{box-shadow:0 0 0 0 rgba(0,122,190,.45)}70%,100%{box-shadow:0 0 0 8px rgba(0,122,190,0)}}
+@media (prefers-reduced-motion:reduce){.pulse{animation:none}*{transition:none!important}}
+.footer-txt{font-size:11px;color:var(--fg3)}
+.main{flex:1;min-width:0;display:flex;flex-direction:column;overflow:hidden;
+  background:#fff}
+.top-bar{flex-shrink:0;padding:15px 28px;display:flex;align-items:center;gap:16px;flex-wrap:wrap;background:#fff;border-bottom:1px solid var(--line);position:relative}
+.top-bar::after{content:'';position:absolute;left:0;bottom:-1px;width:38%;height:2px;background:linear-gradient(90deg,var(--blue),rgba(0,122,190,0))}
+.top-title{font-size:16px;font-weight:700;color:var(--fg1);padding-left:12px;position:relative}
+.top-title::before{content:'';position:absolute;left:0;top:3px;bottom:3px;width:3px;border-radius:2px;background:var(--blue)}
+.top-sub{font-size:12px;color:var(--fg2)}
+.badge{margin-left:auto;font-size:11px;padding:4px 12px;border-radius:20px;font-weight:600;letter-spacing:.03em;background:var(--tint);border:1px solid rgba(0,122,190,.28);color:var(--blue-d);font-family:var(--mono)}
+.tab-panel{display:none;flex:1;min-height:0;flex-direction:column}
+.tab-panel.active{display:flex}
+.toolbar{flex-shrink:0;display:flex;align-items:center;gap:16px;flex-wrap:wrap;padding:10px 28px;border-bottom:1px solid var(--line);background:#fff}
+.legend{display:flex;gap:6px 14px;flex-wrap:wrap;font-size:11.5px;color:var(--fg2)}
+.lg{display:inline-flex;align-items:center;gap:6px}
+.lg i{width:11px;height:11px;border-radius:4px;border:1.5px solid var(--c);background:color-mix(in srgb,var(--c) 25%,#fff)}
+.zoom{margin-left:auto;display:flex;align-items:center;gap:4px;border:1px solid var(--line2);border-radius:11px;padding:3px;background:#fff;box-shadow:0 1px 2px rgba(11,37,64,.05)}
+.zoom button{min-width:30px;height:28px;padding:0 9px;border-radius:8px;color:var(--fg2);font-size:14px;font-weight:600}
+.zoom button:hover{background:var(--tint);color:var(--blue-d)}
+.zoom span{min-width:46px;text-align:center;font-family:var(--mono);font-size:11.5px;color:var(--fg2)}
+.scroll{flex:1;overflow:auto}
+.scroll-pad{flex:1;overflow:auto;padding:30px 32px}
+.mer-wrap{padding:28px 32px}
+.mer-wrap .mermaid{
+  display:inline-block;padding:24px 28px;border-radius:28px;
+  background:#fff;
+  border:1px solid var(--line);box-shadow:var(--shadow),inset 0 1px 0 #fff}
+.mer-wrap .mermaid svg{background:transparent!important}
+svg text{font-family:var(--sans)}
+.mermaid .cluster rect{rx:26;ry:26;fill:#fff!important;stroke:rgba(0,122,190,.30)!important;stroke-width:1.2px!important;stroke-dasharray:none}
+.mermaid .cluster-label text{fill:#004370;font-weight:700;font-size:14px;letter-spacing:.03em}
+.mermaid .node rect{rx:14;ry:14}
+.mermaid .node :is(rect,polygon,path,circle){stroke-width:1.5px!important;stroke-linejoin:round}
+.mermaid .node .sheen{pointer-events:none;stroke:none!important;stroke-width:0!important}
+.mermaid .node text,.mermaid .node tspan{fill:#0B2540!important;font-weight:500}
+.mermaid .node{filter:drop-shadow(0 6px 14px rgba(11,37,64,.12))}
+.mermaid .node.dec{filter:drop-shadow(0 6px 16px rgba(240,170,0,.28))}
+.mermaid .node.dbs{filter:drop-shadow(0 6px 16px rgba(0,122,190,.24))}
+.mermaid .node.ml,.mermaid .node.io{filter:drop-shadow(0 6px 16px rgba(124,108,240,.26))}
+.mermaid .node.ok{filter:drop-shadow(0 6px 16px rgba(18,166,122,.24))}
+.mermaid .node.rred{filter:drop-shadow(0 6px 16px rgba(229,72,77,.26))}
+.mermaid .node.amber{filter:drop-shadow(0 6px 16px rgba(240,138,36,.26))}
+.mermaid .node.mon{filter:drop-shadow(0 6px 16px rgba(15,163,163,.22))}
+.mermaid .flowchart-link{stroke:#5B7DA3!important;stroke-width:1.6px}
+.mermaid .arrowheadPath,.mermaid marker path{fill:#5B7DA3!important;stroke:#5B7DA3!important}
+.mermaid .edgeLabel rect{rx:10;ry:10;fill:rgba(255,255,255,.92)!important;stroke:#CDD9E6;opacity:1!important}
+.mermaid .edgeLabel{font-size:11.5px;font-weight:500}
+.mermaid .edgeLabel text,.mermaid .edgeLabel tspan{fill:#2B4560!important;font-size:11.5px}
+.er-card{display:inline-block;padding:10px;border-radius:24px;background:#fff;border:1px solid var(--line);box-shadow:var(--shadow)}
+.er-card svg{display:block;border-radius:16px}
+.tbl{width:100%;border-collapse:collapse;font-size:12px}
+.tbl th{font-size:10px;text-transform:uppercase;letter-spacing:.06em;color:var(--fg3);font-weight:600;text-align:right;padding:6px 8px;border-bottom:1px solid var(--line2);white-space:nowrap}
+.tbl th:first-child,.tbl td:first-child{text-align:left}
+.tbl td{padding:7px 8px;text-align:right;border-bottom:1px solid #EEF3F8;font-variant-numeric:tabular-nums;color:var(--fg1)}
+.tbl tr.cur td{background:rgba(240,138,36,.10)}
+.tbl tr.rec td{background:rgba(0,122,190,.10);font-weight:600}
+.tbl td.best{color:#0B7A58;font-weight:700}
+.tag{display:inline-block;font-size:10px;padding:1px 8px;border-radius:10px;margin-left:6px;font-weight:600}
+.tag.cur{background:rgba(240,138,36,.18);color:#8A5200}.tag.rec{background:rgba(0,122,190,.15);color:#005F96}
+.lv-ctl{display:flex;flex-wrap:wrap;gap:18px;align-items:center;padding:12px 18px;background:#fff;border:1px solid var(--line2);border-radius:12px;margin-bottom:12px}
+.lv-ctl label{font-size:12px;color:var(--fg2);display:flex;align-items:center;gap:8px}
+.lv-ctl input[type=range]{width:200px}.lv-ctl b{font-variant-numeric:tabular-nums;color:var(--fg1);min-width:34px;display:inline-block}
+.lv-ctl select,.lv-ctl button{font:inherit;font-size:12px;padding:4px 10px;border:1px solid var(--line2);border-radius:8px;background:#fff;color:var(--fg1);cursor:pointer}
+.lv-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin-bottom:6px}
+.lv-card{background:#fff;border:1px solid var(--line2);border-radius:12px;padding:10px 14px}
+.lv-card .k{font-size:10.5px;text-transform:uppercase;letter-spacing:.05em;color:var(--fg3);font-weight:600}
+.lv-card .v{font-size:22px;font-weight:700;color:var(--fg1);font-variant-numeric:tabular-nums;margin-top:2px}
+.lv-card .s{font-size:11px;color:var(--fg3);font-variant-numeric:tabular-nums}
+.lv-card.D .v{color:#C0262B}.lv-card.N .v{color:#B36A00}.lv-card.L .v{color:#4A5B72}
+.lv-h{font-size:11px;font-weight:700;color:var(--fg2);margin:14px 0 6px;letter-spacing:.04em}
+.lv-chart{background:#fff;border:1px solid var(--line2);border-radius:12px;padding:8px 10px;margin-top:12px}
+.lv-chart svg{width:100%;height:auto;touch-action:none;display:block}
+.an-note{font-size:12.5px;color:var(--fg2);line-height:1.6;padding:14px 22px}
+.an-note b{color:var(--fg1)}
+.mv-heading{font-size:20px;font-weight:700;color:var(--fg1);margin-bottom:4px}
+.mv-sub{font-size:12.5px;color:var(--fg2);margin-bottom:26px}
+.mv-grid{display:flex;flex-direction:column;gap:16px;max-width:980px}
+.vcard{border-radius:20px;overflow:hidden;background:var(--card);border:1px solid var(--line);box-shadow:var(--shadow);transition:border-color .15s,box-shadow .15s,transform .15s;position:relative}
+.vcard:hover{border-color:rgba(0,122,190,.35);box-shadow:0 1px 2px rgba(11,37,64,.05),0 16px 40px rgba(0,122,190,.14);transform:translateY(-1px)}
+.vcard.production{border-color:rgba(0,122,190,.4);background:#fff}
+.vcard.production::before{content:'';position:absolute;left:0;top:0;bottom:0;width:4px;background:var(--blue)}
+.vc-header{display:flex;align-items:center;gap:12px;padding:14px 22px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.vc-tag{font-size:11.5px;font-weight:700;padding:3px 11px;border-radius:20px;font-family:var(--mono);white-space:nowrap}
+.vc-tag.prod{background:var(--blue);border:1px solid var(--blue);color:#fff}
+.vc-tag.old5{background:rgba(0,122,190,.09);border:1px solid rgba(0,122,190,.3);color:#005F96}
+.vc-tag.old4{background:rgba(18,166,122,.10);border:1px solid rgba(18,166,122,.35);color:#0B7A58}
+.vc-tag.legacy{background:#F0F4F8;border:1px solid var(--line2);color:var(--fg3)}
+.vc-title{font-size:14px;font-weight:600;color:var(--fg1)}
+.vc-date{font-size:11.5px;color:var(--fg3);margin-left:auto;font-family:var(--mono)}
+.vc-body{display:grid;grid-template-columns:1fr 1fr;gap:0 24px;padding:14px 22px}
+.vc-row{display:flex;flex-direction:column;gap:3px;padding:6px 0;min-width:0}
+.vc-row:not(:last-child){border-bottom:1px solid #EEF3F8}
+.vc-label{font-size:10px;text-transform:uppercase;letter-spacing:.09em;color:var(--fg3);font-weight:600}
+.vc-val{font-size:12.5px;color:var(--fg1);overflow-wrap:anywhere}
+.vc-val.mono{font-family:var(--mono);font-size:11.5px;color:var(--blue-d)}
+.vc-val.gold{color:#8A6100;font-weight:500}
+.vc-metrics{display:flex;flex-wrap:wrap;padding:12px 22px 14px;border-top:1px solid var(--line);background:#fff}
+.metric{flex:1;min-width:90px;text-align:center;padding:4px 8px}
+.metric:not(:last-child){border-right:1px solid var(--line)}
+.m-label{font-size:10px;text-transform:uppercase;letter-spacing:.07em;color:var(--fg3);margin-bottom:4px}
+.m-val{font-size:18px;font-weight:700;font-variant-numeric:tabular-nums}
+@media (max-width:760px){
+  body{flex-direction:column;overflow:auto;height:auto}
+  html{overflow:auto}
+  .sidebar{width:100%;flex-direction:row;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 12px;border-right:0;border-bottom:1px solid var(--line)}
+  .brand{flex-direction:row;align-items:center;padding:10px 14px;border-radius:0 0 18px 0}
+  .brand-sub,.brand-logo{display:none}
+  .nav-section{display:flex;gap:4px;padding:6px 8px}
+  .nav-label,.sidebar-footer{display:none}
+  .nav-item{white-space:nowrap;width:auto;margin:0;padding:8px 10px;font-size:12px}
+  .nav-item svg{display:none}
+  .nav-sub{flex-direction:row;margin:0;padding:0;border:0}
+  .nav-sub-item{white-space:nowrap;padding:8px 10px;font-size:12px}
+  .main{overflow:visible}
+  .tab-panel.active{min-height:80vh}
+  .top-bar{padding:12px 16px}.badge{margin-left:0}
+  .toolbar{padding:8px 16px}.zoom{margin-left:0}
+  .mer-wrap{padding:16px}.mer-wrap .mermaid{padding:12px}
+  .scroll{overflow:auto;max-height:80vh}.scroll-pad{padding:20px 16px}
+  .vc-body{grid-template-columns:1fr}
+}
+</style>
+
+<style>
+.page{max-width:1180px}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px;margin-bottom:22px}
+.card{background:#fff;border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--shadow);padding:18px 20px}
+.card h3{font-size:13px;font-weight:700;color:var(--fg1);margin-bottom:8px;display:flex;align-items:center;gap:8px}
+.card h3 i{width:10px;height:10px;border-radius:3px;background:var(--c,var(--blue))}
+.card p,.card li{font-size:12.5px;color:var(--fg2);line-height:1.65}
+.card ul{padding-left:18px}
+h2.sec{font-size:15px;font-weight:700;color:var(--navy);margin:26px 0 12px;padding-left:12px;position:relative}
+h2.sec::before{content:'';position:absolute;left:0;top:3px;bottom:3px;width:3px;border-radius:2px;background:var(--gold)}
+code,.mono{font-family:var(--mono);font-size:11.5px;background:#EEF3F8;border-radius:6px;padding:1px 6px;color:var(--fg1)}
+pre.cmd{font-family:var(--mono);font-size:12px;background:#0B2540;color:#E6EEF7;border-radius:14px;padding:16px 20px;overflow:auto;line-height:1.7;margin-bottom:16px}
+pre.cmd .c{color:#8FB3D6}
+table.t{width:100%;border-collapse:collapse;font-size:12.5px;background:#fff;border:1px solid var(--line);border-radius:14px;overflow:hidden;margin-bottom:18px}
+table.t th{font-size:10.5px;text-transform:uppercase;letter-spacing:.06em;color:var(--fg3);text-align:left;padding:9px 12px;background:#F6F9FC;border-bottom:1px solid var(--line2)}
+table.t td{padding:9px 12px;border-bottom:1px solid #EEF3F8;color:var(--fg1);vertical-align:top;line-height:1.55}
+.st{display:inline-block;font-size:10.5px;font-weight:700;padding:2px 9px;border-radius:10px;font-family:var(--mono)}
+.st.ok{background:rgba(18,166,122,.14);color:#0B7A58}.st.no{background:rgba(229,72,77,.12);color:#B3282D}.st.wip{background:rgba(240,138,36,.16);color:#8A5200}
+.callout{border:1px solid rgba(240,138,36,.4);background:rgba(240,138,36,.08);border-radius:14px;padding:14px 18px;font-size:12.5px;color:var(--fg1);line-height:1.65;margin-bottom:18px}
+.callout.ok{border-color:rgba(18,166,122,.4);background:rgba(18,166,122,.07)}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:14px;margin-bottom:20px}
+.kpi{background:#fff;border:1px solid var(--line);border-radius:14px;padding:14px 16px;box-shadow:var(--shadow)}
+.kpi b{display:block;font-size:20px;color:var(--navy);font-variant-numeric:tabular-nums}.kpi span{font-size:11px;color:var(--fg3)}
+</style>
+</head>
+<body>
+
+<aside class="sidebar">
+  <div class="brand">
+    <img class="brand-logo" src="data:image/png;base64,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" alt="GST">
+    <div>
+      <div class="brand-name">RNR <b>Pipeline</b></div>
+      <div class="brand-sub">rice_insurance · test phase</div>
+    </div>
+  </div>
+  <div class="nav-section">
+    <span class="nav-label">Pipeline</span>
+    <button type="button" class="nav-item active" onclick="switchTab('flow',this)">
+      <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M8 1v3M8 12v3M1 8h3M12 8h3" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><circle cx="8" cy="8" r="2.8" stroke="currentColor" stroke-width="1.5"/></svg>
+      Pipeline Flow
+    </button>
+    <button type="button" class="nav-item" id="btn-er" onclick="switchTab('er',this)">
+      <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><rect x="1" y="1.5" width="5" height="3" rx="1" stroke="currentColor" stroke-width="1.4"/><rect x="1" y="11.5" width="5" height="3" rx="1" stroke="currentColor" stroke-width="1.4"/><rect x="10" y="6.5" width="5" height="3" rx="1" stroke="currentColor" stroke-width="1.4"/><path d="M3.5 4.5v3.5H10M3.5 11.5V8" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></svg>
+      ER Diagram
+    </button>
+    <div class="nav-sub" id="nav-er-sub">
+      <button type="button" class="nav-sub-item active" data-sec="er" onclick="showSub('er')">RNR</button>
+      <button type="button" class="nav-sub-item" data-sec="erall" onclick="showSub('erall')">All</button>
+    </div>
+    <button type="button" class="nav-item" id="btn-dataflow" onclick="switchTab('dataflow',this)">
+      <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><circle cx="3" cy="3.5" r="1.8" stroke="currentColor" stroke-width="1.4"/><circle cx="3" cy="12.5" r="1.8" stroke="currentColor" stroke-width="1.4"/><circle cx="13" cy="8" r="1.8" stroke="currentColor" stroke-width="1.4"/><path d="M4.7 4.2l6.6 3M4.7 11.8l6.6-3" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
+      Data Flow
+    </button>
+    <div class="nav-sub" id="nav-df-sub">
+      <button type="button" class="nav-sub-item active" data-sec="dataflow" onclick="showSub('dataflow')">Data Flow</button>
+      <button type="button" class="nav-sub-item" data-sec="dataflowv" onclick="showSub('dataflowv')">Export สำหรับ vendor</button>
+    </div>
+    <button type="button" class="nav-item" onclick="switchTab('run',this)">
+      <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M3 3l4 5-4 5M8 13h5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      Run &amp; Docker
+    </button>
+    <button type="button" class="nav-item" onclick="switchTab('versions',this)">
+      <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M2 4h12M2 8h9M2 12h6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+      Engine versions
+    </button>
+    <button type="button" class="nav-item" onclick="switchTab('status',this)">
+      <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M2 8.5l3.5 3.5L14 4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      Status &amp; Open items
+    </button>
+  </div>
+  <div class="sidebar-footer">
+    <div class="pulse"></div>
+    <span class="footer-txt">rnr-pipeline · 2026-12-09</span>
+  </div>
+</aside>
+
+<div class="main">
+
+  <!-- FLOW -->
+  <div id="tab-flow" class="tab-panel active">
+    <div class="top-bar">
+      <span class="top-title">RNR Pipeline</span>
+      <span class="top-sub">DOAE plots → rice / non-rice (engine v2.0) → validate → rice_insurance.rnr</span>
+      <span class="badge">docker · Dagster later</span>
+    </div>
+    <div class="toolbar">
+      <div class="legend" aria-label="Legend">
+        <span class="lg" style="--c:#7B8CA3"><i></i>Upstream (read-only)</span>
+        <span class="lg" style="--c:#12A67A"><i></i>Process</span>
+        <span class="lg" style="--c:#E0A200"><i></i>Decision / guard</span>
+        <span class="lg" style="--c:#007ABE"><i></i>Data / DB</span>
+        <span class="lg" style="--c:#7C6CF0"><i></i>DB write</span>
+        <span class="lg" style="--c:#E5484D"><i></i>Refuse</span>
+      </div>
+    </div>
+    <div class="scroll"><div class="mer-wrap"><div class="mermaid-host" id="flow-diagram"><div class="an-note">กำลังวาด…</div></div></div></div>
+  </div>
+
+  <!-- ER -->
+  <div id="tab-er" class="tab-panel">
+    <div class="top-bar">
+      <span class="top-title">DB — rice_insurance.rnr</span>
+      <span class="top-sub">ตารางเดิม · key (project_year, activity_id) · ไม่มี province_name</span>
+      <span class="badge">existing table</span>
+    </div>
+    <div class="scroll-pad"><div class="page">
+      <div class="callout ok">ไม่มีตารางใหม่ — ใช้ <code>rice_insurance.rnr</code> เจ้าของคือ flood-insurance-assessment (<code>sql/003_create_rnr.sql</code>) ลงทะเบียนใน common-db-service เป็น resource <code>rnr</code> (GET, search, PUT) · สำเนาอ้างอิง <code>docs/db/rnr_table_reference.sql</code> (ห้าม apply)</div>
+      <div class="callout"><b>ยังไม่ได้เขียนลง DB จริง</b> — sync เป็น dry-run เสมอจนใส่ <code>--apply</code> และฐานที่ไม่ใช่ SQLite ต้องตั้ง <code>RNR_ALLOW_DB_WRITE=1</code> เพิ่ม (compose ไม่ส่งตัวแปรนี้เข้า container)</div>
+      <div class="er-card"><div id="er-diagram"><div class="an-note">กำลังวาด…</div></div></div>
+      <h2 class="sec">engine output → rnr</h2>
+      <table class="t"><tr><th>engine (geoparquet)</th><th>rnr</th><th>หมายเหตุ</th></tr>
+        <tr><td><code>project_year</code>, <code>activity_id</code> (string)</td><td>เหมือนเดิม (key)</td><td>ตรวจว่า activity_id เป็นตัวเลขและไม่ซ้ำก่อน sync</td></tr>
+        <tr><td><code>predicted_rice_area</code> / <code>predicted_nonrice_area</code></td><td>เหมือนเดิม</td><td>ไร่ (m² / 1600, UTM)</td></tr>
+        <tr><td><code>probability_*</code> (NaN ทั้งหมด)</td><td><b>คำนวณตอน sync</b></td><td>rice / (rice+nonrice) ปัด 4 ตำแหน่ง, ไม่มีพื้นที่ = 0 — ตาม <code>rnr/generation.py</code> ของ flood pipeline; ไฟล์ output ไม่ถูกแก้</td></tr>
+        <tr><td><code>geometry_rice</code> / <code>geometry_nonrice</code> (ว่าง = <code>Polygon()</code>)</td><td>hex EWKB, ว่าง → <b>NULL</b></td><td>เหมือน <code>rnr/store.py</code></td></tr>
+        <tr><td>province (จากชื่อไฟล์)</td><td>ไม่ลง DB</td><td>join กับ drought ผ่าน <code>agriculturist_registration</code></td></tr>
+      </table>
+      <h2 class="sec">กติกาการเขียน</h2>
+      <div class="cards">
+        <div class="card" style="--c:#7C6CF0"><h3><i></i>Dry-run เป็น default</h3><p><code>sync-db</code> ไม่เขียนอะไรจนกว่าจะใส่ <code>--apply</code></p></div>
+        <div class="card" style="--c:#E5484D"><h3><i></i>Write gate</h3><p>Postgres ต้องมี <code>RNR_ALLOW_DB_WRITE=1</code> ด้วย ไม่งั้น <code>PermissionError</code> — ตอนนี้ปิดอยู่</p></div>
+        <div class="card" style="--c:#12A67A"><h3><i></i>Upsert 1 transaction ต่อไฟล์</h3><p><code>ON CONFLICT (project_year, activity_id) DO UPDATE</code> แบบ <code>rnr/store.py</code>; ไม่ลบแถวเก่า (แปลงที่หายจาก DOAE จะค้าง — เหมือนของเขา)</p></div>
+        <div class="card" style="--c:#E0A200"><h3><i></i>Validate ก่อนเขียน</h3><p>id ซ้ำ/ไม่ใช่ตัวเลข, ปีไม่ตรง, พื้นที่ติดลบ, geometry ไม่ใช่ polygon → ไม่เขียน</p></div>
+      </div>
+    </div></div>
+  </div>
+
+  <!-- ER ALL -->
+  <div id="tab-erall" class="tab-panel">
+    <div class="top-bar">
+      <span class="top-title">ER Diagram — All</span>
+      <span class="top-sub">ทุกตารางและความสัมพันธ์: DOAE (copy) + drought (copy) + rnr (ของเรา สีเขียว)</span>
+      <span class="badge">copied 2026-12-09</span>
+    </div>
+    <div class="scroll-pad"><div class="page">
+      <div class="callout">ส่วน DOAE และ drought คัดลอกมาจากหน้า drought (<code>er_all.mmd</code>, 2026-12-09) ไม่แก้ — ถ้าหน้านั้นเปลี่ยน ต้องคัดลอกใหม่ · <code>rnr</code> เป็นตารางเดิมที่มีอยู่แล้ว (เจ้าของ flood-insurance-assessment) · เส้นประไป <code>flood_events</code> = เฉพาะ legacy flood batch ที่เอา <code>geometry_nonrice</code> ไปตัด ส่วน flow รายวันไม่ใช้ <code>rnr</code></div>
+      <div class="er-card"><div id="erall-diagram"><div class="an-note">กำลังวาด…</div></div></div>
+      <h2 class="sec">ข้อสังเกตเมื่อวางคู่กัน</h2>
+      <table class="t"><tr><th>เรื่อง</th><th>rnr</th><th>drought_*</th></tr>
+        <tr><td>key</td><td><code>(project_year, activity_id)</code> — ไม่มี province</td><td><code>(year_ad, province_name, activity_id)</code></td></tr>
+        <tr><td>ตาราง</td><td>มีอยู่แล้ว ไม่ต้อง migrate</td><td>ตารางใหม่ของ drought (ต้องสร้าง)</td></tr>
+        <tr><td>geometry</td><td>เก็บในตาราง (<code>geometry_rice</code>, <code>geometry_nonrice</code>)</td><td>ไม่เก็บ (ใช้ <code>geom_hash</code>; อ่านรูปร่างจาก registration)</td></tr>
+        <tr><td>ใครอ่าน registration</td><td>ใช่ — ผ่าน API ด้วย <code>geometry_type</code> = parcel / buffer</td><td>ใช่ + อ่าน <code>flood_summary</code></td></tr>
+        <tr><td>flood</td><td>ไม่ได้ตัดแปลง flood ออก</td><td>แปลงที่ถูกน้ำท่วมออกจาก drought (<code>flood_exit</code>)</td></tr>
+        <tr><td>run log</td><td>ไม่มีตาราง — ดู <code>logs/runtime_stats.jsonl</code></td><td><code>drought_run</code></td></tr>
+      </table>
+    </div></div>
+  </div>
+
+  <!-- DATA FLOW -->
+  <div id="tab-dataflow" class="tab-panel">
+    <div class="top-bar">
+      <span class="top-title">Data Flow</span>
+      <span class="top-sub">ข้อมูลจาก DOAE มาถึง RNR pipeline และออกไปที่ตาราง rnr อย่างไร</span>
+      <span class="badge">platform view</span>
+    </div>
+    <div class="scroll"><div class="mer-wrap"><div class="mermaid-host" id="dataflow-diagram"><div class="an-note">กำลังวาด…</div></div></div></div>
+  </div>
+
+    <!-- DATA FLOW — vendor export -->
+  <div id="tab-dataflowv" class="tab-panel">
+    <div class="top-bar">
+      <span class="top-title">Export สำหรับ vendor</span>
+      <span class="top-sub">data flow ของข้อมูลที่ส่งออกให้ vendor — ส่วน RNR</span>
+      <span class="badge">draft</span>
+    </div>
+    <div class="scroll"><div class="mer-wrap">
+      <div class="callout" style="margin-bottom:14px">ร่าง — ยังไม่ได้ตัดสินใจว่าจะส่ง RNR ให้ vendor หรือไม่ · หน้านี้ใช้หน้าตาเดียวกับ "Export สำหรับ vendor" ของ drought (เทาล้วน ไม่มีหมายเหตุภายใน ไม่มีชื่อ engine/path/สถานะการเขียน DB)</div>
+      <div class="mermaid-host" id="dataflowv-diagram"><div class="an-note">กำลังวาด…</div></div>
+    </div></div>
+  </div>
+
+  <!-- RUN -->
+  <div id="tab-run" class="tab-panel">
+    <div class="top-bar">
+      <span class="top-title">Run &amp; Docker</span>
+      <span class="top-sub">ทุกอย่างรันผ่าน docker compose · เขียนลง test-result/ เท่านั้น</span>
+      <span class="badge">rnr-pipeline:dev</span>
+    </div>
+    <div class="scroll-pad"><div class="page">
+<pre class="cmd"><span class="c"># build + unit tests (ไม่ใช้ data / DB / network)</span>
+make build
+make test
+
+<span class="c"># ปลอดภัย: ไม่เขียนอะไร</span>
+make plan    PROVINCE="Ang Thong" YEAR=2026
+make dry-run PROVINCE="Ang Thong" YEAR=2026
+
+<span class="c"># engine versions + ตรวจ hash</span>
+make engines
+
+<span class="c"># รัน 1 จังหวัด → test-result/  (v2.0 ≈ 1 นาทีสำหรับ Ang Thong, ต้องต่อเน็ต)</span>
+make run PROVINCE="Ang Thong" YEAR=2026
+
+<span class="c"># DB: dry-run เท่านั้น (ต้องมี RNR_DB_URL) — ยังไม่เปิดเขียนจริง</span>
+make sync-dry PROVINCE="Ang Thong"
+<span class="c"># --apply เขียนได้เฉพาะ SQLite ทดสอบ; Postgres ต้อง RNR_ALLOW_DB_WRITE=1 (ปิดอยู่)</span></pre>
+      <h2 class="sec">CLI</h2>
+      <table class="t"><tr><th>คำสั่ง</th><th>ทำอะไร</th><th>เขียน?</th></tr>
+        <tr><td><code>plan</code></td><td>บอกว่าจังหวัดไหนจะรัน/ข้าม</td><td>ไม่</td></tr>
+        <tr><td><code>engines</code></td><td>แสดงเวอร์ชัน engine + ตรวจ sha256</td><td>ไม่</td></tr>
+        <tr><td><code>run</code></td><td>รัน engine ที่ active (ข้ามถ้ามี output; <code>--force</code> ทับ; <code>--dry-run</code>)</td><td>test-result/ + logs/</td></tr>
+        <tr><td><code>validate</code></td><td>ตรวจ output ที่มีอยู่</td><td>ไม่</td></tr>
+        <tr><td><code>sync-db</code></td><td>validate + upsert เข้า <code>rice_insurance.rnr</code></td><td>เฉพาะ <code>--apply</code> (+ gate)</td></tr>
+        <tr><td><code>all</code></td><td>run → validate → sync (จุดเสียบ Dagster)</td><td>เฉพาะ <code>--apply</code> (+ gate)</td></tr>
+        <tr><td><code>init-db</code></td><td>สร้างตารางใน SQLite ทดสอบ</td><td>SQLite เท่านั้น</td></tr>
+      </table>
+      <h2 class="sec">Safety (ในโค้ด ไม่ใช่แค่เอกสาร)</h2>
+      <div class="cards">
+        <div class="card" style="--c:#E5484D"><h3><i></i>Prod output guard</h3><p>ปฏิเสธ <code>/fs2/geodata/rnr</code> (default ของ v1.0) และ <code>22_RNR_Pipeline/01_output</code> (default ของ v2.0) ถ้าไม่ใส่ <code>--allow-prod-output</code> — ห้ามเรียก engine เปล่า ๆ</p></div>
+        <div class="card" style="--c:#7B8CA3"><h3><i></i>Inputs read-only</h3><p><code>/fs2</code>, <code>/fs6</code> mount แบบ read-only ใน container; ต้นฉบับของพี่ angkanap ไม่ถูกแก้</p></div>
+        <div class="card" style="--c:#12A67A"><h3><i></i>รันซ้ำได้</h3><p>skip-existing ทั้ง engine และ wrapper; cache ต่อ fid ใช้ต่อได้ถ้าพังกลางทาง</p></div>
+        <div class="card" style="--c:#007ABE"><h3><i></i>รันเป็น host user</h3><p>compose ใช้ <code>user: UID:GID</code> ไฟล์ใน test-result/ เป็นของเรา ไม่ใช่ root</p></div>
+      </div>
+      <h2 class="sec">จุดเสียบ Dagster (ภายหลัง)</h2>
+      <div class="card"><p><code>rnr_pipeline.pipeline.run_province_year(cfg, province, year, engine_url, apply_db, force, limit_grids)</code> คืน dict ที่ serialise เป็น JSON ได้ → ใช้เป็น output metadata ของ asset ได้ตรง ๆ · แนวทางเดียวกับ DOAE/drought: Dagster (72) → SSH → server 71 → <code>docker compose run --rm rnr all …</code> · exit code 0 = ผ่านทั้งหมด, 1 = มี failed · 1 partition = 1 จังหวัด-ปี · รายละเอียด <code>docs/dagster_plug.md</code></p></div>
+    </div></div>
+  </div>
+
+    <!-- VERSIONS -->
+  <div id="tab-versions" class="tab-panel">
+    <div class="top-bar">
+      <span class="top-title">Engine versions</span>
+      <span class="top-sub">engine = สคริปต์ของพี่ angkanap · เราครอบด้วย wrapper · manifest + sha256</span>
+      <span class="badge">active · v2.2_local</span>
+    </div>
+    <div class="scroll-pad"><div class="page">
+      <div class="callout ok">รายละเอียดเต็ม: <code>docs/ENGINE_VERSIONS.md</code> · manifest: <code>scripts/engines/VERSIONS.yaml</code> · <code>make engines</code> ตรวจว่าสำเนายังตรงต้นฉบับทุกไบต์</div>
+      <table class="t"><tr><th>id</th><th>ไฟล์หลัก (ต้นฉบับ)</th><th>วันที่</th><th>สถานะ</th></tr>
+        <tr><td><b>v2.0</b></td><td><code>rnr_processing_apibuffer_water15pct_pond1rai_ndwiFebMedian3y_building_canopy_droplines.py</code> (+ pw, rnr_processing, circle)</td><td>2026-12-04</td><td><span class="st wip">OWNER LATEST</span> สำเนาตรงต้นฉบับ — มี 2 จุดที่ทำให้ 77 จังหวัดไม่ผ่าน</td></tr>
+        <tr><td><b>v2.1_local</b></td><td>v2.0 + แพตช์ 1 จุด: <code>safe_difference()</code> กัน TopologyException ต่อแปลง (Phichit ล้มใน v2.0) — <b>ของเรา ไม่ใช่ของพี่</b></td><td>2026-12-08</td><td><span class="st wip">LOCAL PATCH</span></td></tr>
+        <tr><td><b>v2.2_local</b></td><td>v2.1_local + rice difference ลบทีละชิ้นส่วนของ mask (Amnat Charoen ค้างใน v2.0; Phetchabun ขั้นนี้ 36→7 วินาที) — ลอจิกเดียวกัน ผลเท่ากัน</td><td>2026-12-08</td><td><span class="st ok">ACTIVE</span></td></tr>
+        <tr><td><b>v1.0</b></td><td><code>rnr_processing.py</code></td><td>2026-11-11</td><td><span class="st wip">BASELINE</span> ผลใน /fs2/geodata/rnr น่าจะมาจากวิธีนี้ (ยังไม่ยืนยัน)</td></tr>
+      </table>
+      <h2 class="sec">v1.0 → v2.0</h2>
+      <table class="t"><tr><th>เรื่อง</th><th>v1.0</th><th>v2.0</th></tr>
+        <tr><td>DOAE</td><td>ดึงครั้งเดียว</td><td>2 ครั้ง parcel / buffer — <b>buffer = ข้าวทั้งแปลง</b></td></tr>
+        <tr><td>น้ำ</td><td>water vector ตัดทั้งหมด</td><td>แยกเป็นบ่อ; น้ำ ≥ 15% หรือบ่อ ≥ 1 ไร่ → ตรวจ NDWI (Feb median, ≥ 0.2 ใน 2 จาก 3 ปี 2022–24) ถึงตัด ไม่ผ่านคืนเป็นข้าว; บ่อ &lt; 1 ไร่ที่น้ำน้อยตัดเลย (น้ำที่ยังอยู่หน้าแล้ง = น้ำถาวร → ไม่ตัดน้ำท่วมตามฤดู)</td></tr>
+        <tr><td>แปลง buffer</td><td>ตัดเหมือนแปลงอื่น</td><td><b>ไม่ตัดอะไร ถือเป็นข้าวทั้งแปลง</b> (วงกลมรอบจุด GPS ไม่ใช่รูปที่ดินจริง)</td></tr>
+        <tr><td>อาคาร / canopy</td><td>ตัด (canopy ≥ 0.25 ไร่)</td><td>เหมือนเดิม + กัน KeyError ตอน overlay ไม่ตัดกัน (ตามที่พี่เขียน ยังไม่ได้ทดสอบเอง)</td></tr>
+        <tr><td>ขั้น 4.5</td><td>—</td><td>ทิ้งส่วนข้าวที่แคบกว่า 2 ม.</td></tr>
+        <tr><td>Output</td><td colspan="2">ชื่อไฟล์ + schema/dtype เหมือนกันทุกคอลัมน์ (v2.0 เขียนใต้ <code>&lt;VERSION&gt;/&lt;year&gt;/</code>; probability ยัง NaN)</td></tr>
+        <tr><td>การรัน</td><td>หลายจังหวัด, skip, dry-run, memory guard, limit-grids</td><td>จังหวัดเดียวต่อครั้ง ไม่มีของพวกนี้ (wrapper เติม skip/dry-run ให้)</td></tr>
+        <tr><td>ต้องการ</td><td>geopandas</td><td>+ rasterio, requests, <code>gdalbuildvrt</code>, NDWI store 27 GB, เน็ต (ถ้ากริดขาด)</td></tr>
+      </table>
+      <h2 class="sec">ข้อมูลชุดไหนมาจากเวอร์ชันไหน</h2>
+      <table class="t"><tr><th>ข้อมูล</th><th>เวอร์ชัน</th><th>หลักฐาน / ข้อจำกัด</th></tr>
+        <tr><td><code>/fs2/geodata/rnr/2025</code> — 77 ไฟล์, 9,647,123 แปลง (ลงวันที่ 2026-05-15)</td><td><b>ลอจิก v1.0</b></td><td>รัน v1.0 ซ้ำเทียบ 3 จังหวัดเล็ก (Ranong, Samut Songkhram, Phuket): พื้นที่เท่ากันทุกแปลง, geometry เหมือนเป๊ะ 288/289 · ยังไม่ได้เทียบจังหวัดใหญ่</td></tr>
+        <tr><td><code>rice_insurance.rnr</code> ปี 2025</td><td>น่าจะเป็นชุดข้างบน</td><td>จำนวนแถวตรงกัน (9,647,123) · ไม่ได้ query DB เอง</td></tr>
+        <tr><td><code>rice_insurance.rnr</code> ปี 2026</td><td>ไม่ทราบ</td><td>ไม่ได้ query DB</td></tr>
+        <tr><td><code>/fs2/geodata/rnr/2026</code> — 77 ไฟล์, 8,802,363 แปลง (11-10…12)</td><td>ยุคเดียวกับ v1.0</td><td>ไม่ได้ยืนยันด้วยการรันซ้ำ</td></tr>
+        <tr><td>01_output ของพี่ (Ang Thong, Suphan Buri ฯลฯ)</td><td>v2.0</td><td>รันซ้ำใน docker เรา (Ang Thong 2025): พื้นที่ต่างสูงสุด 0.023 ไร่/แปลง → ได้ผลเท่าของพี่</td></tr>
+        <tr><td><code>test-result/&lt;VERSION&gt;/2026</code> (77 จังหวัด)</td><td><b>v2.2_local</b></td><td>รันเริ่ม 2026-12-08 17:12</td></tr>
+        <tr><td><code>test-result/_baseline_v2.0_partial/</code> (24 ไฟล์)</td><td>v2.0 (Phichit = v2.1)</td><td>หลักเทียบความเท่ากัน</td></tr>
+      </table>
+      <div class="callout"><b>ผลต่างที่วัด (Ang Thong 2025, 48,947 แปลง):</b> rice 348,361 → 354,154 ไร่ (+5,793), non-rice 8,875 → 3,081 ไร่ (−65%) · ปีที่ใช้ v2.0 เทียบข้ามปีกับ 2025 ตรง ๆ ไม่ได้จนกว่าจะรัน 2025 ใหม่</div>
+      <h2 class="sec">การตัดสินใจ 2026-12-08</h2>
+      <div class="cards">
+        <div class="card" style="--c:#12A67A"><h3><i></i>2026 ใช้ v2.0 ก่อน</h3><p>2025 ไม่ rerun ตอนนี้ — เวลาเหลือค่อยรันชุดเก่าใหม่ด้วย v2.0</p></div>
+        <div class="card" style="--c:#007ABE"><h3><i></i>วิธีรันตัดสินเอง</h3><p>เลือกตามที่เร็วและเหมาะกับ v2.0 โดยอิง v2.0 เท่านั้น ไม่ต้องถามพี่</p></div>
+        <div class="card" style="--c:#7C6CF0"><h3><i></i>ปรับของพี่ได้</h3><p>ทำเป็นเวอร์ชันใหม่ระบุ diff — ใช้จริงแล้ว 2 จุด (v2.1_local, v2.2_local) หลัง 77 จังหวัดชน 2 ปัญหา; v2.0 ยังเป็นสำเนาตรงต้นฉบับ</p></div>
+      </div>
+      <h2 class="sec">รับเวอร์ชันใหม่จากพี่</h2>
+      <div class="cards">
+        <div class="card" style="--c:#007ABE"><h3><i></i>1 · copy ครบชุด</h3><p>โฟลเดอร์ <code>engines/vN_…/</code> ต้อง self-contained (สคริปต์ import กันตามชื่อไฟล์)</p></div>
+        <div class="card" style="--c:#007ABE"><h3><i></i>2 · ลง manifest</h3><p>เพิ่ม entry + sha256 ใน <code>VERSIONS.yaml</code> แล้วค่อยสลับ <code>active</code></p></div>
+        <div class="card" style="--c:#12A67A"><h3><i></i>3 · ตรวจ</h3><p><code>make engines</code>, <code>make test</code>, รัน 1 จังหวัดใน test-result</p></div>
+        <div class="card" style="--c:#E5484D"><h3><i></i>4 · ห้ามแก้ไฟล์</h3><p>ไม่แก้ไฟล์ในโฟลเดอร์เวอร์ชัน — ขอพี่หรือทำเป็นเวอร์ชันใหม่</p></div>
+      </div>
+    </div></div>
+  </div>
+
+  <!-- STATUS -->
+  <div id="tab-status" class="tab-panel">
+    <div class="top-bar">
+      <span class="top-title">Status &amp; Open items</span>
+      <span class="top-sub">สิ่งที่ตรวจแล้ว vs ที่ยังไม่ได้ทำ</span>
+      <span class="badge">2026-12-09</span>
+    </div>
+    <div class="scroll-pad"><div class="page">
+      <h2 class="sec" style="margin-top:0">รันจริง 2026 ครบ 77 จังหวัด — engine v2.2_local (docker, 2026-12-08/09)</h2>
+      <div class="kpis">
+        <div class="kpi"><b>77 / 77</b><span>จังหวัด validate ผ่าน</span></div>
+        <div class="kpi"><b>8.86M</b><span>แปลง</span></div>
+        <div class="kpi"><b>72.26M</b><span>rice rai</span></div>
+        <div class="kpi"><b>1.18M</b><span>non-rice rai (≈1.6%)</span></div>
+        <div class="kpi"><b>~3 h</b><span>--jobs 4 (+ Chiang Mai เดี่ยว 13 นาที)</span></div>
+      </div>
+      <div class="callout ok">ผลอยู่ใน <code>test-result/&lt;VERSION&gt;/2026/</code> · geometry ไม่ valid 1 แปลง (Phichit) · ผล v2.0 บางส่วนเก็บเป็น baseline · <b>ไม่ได้เขียน DB จริง ไม่ได้แตะ /fs2/geodata/rnr</b> · v2.0 ล้ม 2 จุด (Phichit TopologyException, Amnat Charoen ค้างที่ rice difference) → v2.1_local/v2.2_local</div>
+      <h2 class="sec">ตรวจแล้ว / ยังไม่ได้ทำ</h2>
+      <table class="t"><tr><th>รายการ</th><th>สถานะ</th><th>หลักฐาน / หมายเหตุ</th></tr>
+        <tr><td>Engine ก๊อปจากต้นฉบับ ไม่แก้</td><td><span class="st ok">OK</span></td><td><code>cmp</code> ตรงทุกไบต์; ต้นฉบับไม่ถูกแตะ</td></tr>
+        <tr><td>Unit tests (38)</td><td><span class="st ok">OK</span></td><td>รวม schema ของ output จริงอ่านอย่างเดียว</td></tr>
+        <tr><td>รัน engine v2.0 ผ่าน docker ทั้งจังหวัด (Ang Thong 2026)</td><td><span class="st ok">OK</span></td><td>51 วินาที, ผลต่างพื้นที่ 0.00 ไร่</td></tr>
+        <tr><td>Engine versions + manifest (sha256)</td><td><span class="st ok">OK</span></td><td><code>make engines</code>, doc <code>ENGINE_VERSIONS.md</code></td></tr>
+        <tr><td>Prod-output guard (/fs2/geodata/rnr)</td><td><span class="st ok">OK</span></td><td>ปฏิเสธจริง</td></tr>
+        <tr><td>sync → ตาราง <code>rnr</code> เดิม (upsert, probability = area share, geometry ว่าง → NULL)</td><td><span class="st ok">OK (SQLite)</span></td><td>idempotent, ปีอื่นไม่ถูกแตะ, update ค่าที่เปลี่ยน</td></tr>
+        <tr><td>Write gate (<code>RNR_ALLOW_DB_WRITE</code>)</td><td><span class="st ok">OK</span></td><td>Postgres ถูกปฏิเสธ default</td></tr>
+        <tr><td>sync เข้า PostGIS ทิ้งได้ (COPY + upsert)</td><td><span class="st ok">OK</span></td><td>Ubon 565k แถว 62 วินาที, ตรวจความถูกต้องผ่าน, เจอ+แก้บั๊ก EWKB</td></tr>
+        <tr><td>เขียนลง <b>DB จริง</b> (rice_insurance.rnr)</td><td><span class="st no">NOT ENABLED</span></td><td>ตั้งใจ — ตารางปี 2026 ยังว่าง; ปี 2025 probability เป็น NULL → ต้องตัดสินใจก่อน</td></tr>
+        <tr><td>ความเร็วเขียน 9.6M แถว/ปี</td><td><span class="st wip">UNMEASURED</span></td><td>ตอนนี้ executemany; ของพี่ thanakit ใช้ COPY ~14.7k แถว/วินาที</td></tr>
+        <tr><td>ผูก Dagster</td><td><span class="st no">NOT DONE</span></td><td>มีแต่จุดเสียบ + เอกสาร</td></tr>
+        <tr><td>Lock กันรันซ้อน + งบเวลาอัตโนมัติ + รันหลายจังหวัดพร้อมกัน</td><td><span class="st ok">OK</span></td><td>ใช้จริงในรัน 77 จังหวัด; งบเวลาต้องแก้หลัง Chiang Mai (แก้แล้ว)</td></tr>
+        <tr><td>อ่าน <code>rnr_processing_circle.py</code> ทั้งไฟล์</td><td><span class="st wip">NOT READ</span></td><td>v2.0 import เป็น helper เท่านั้น (parser + repair)</td></tr>
+        <tr><td>วิธีที่ใช้กับ production 2026 (v1.0 / v2.0)</td><td><span class="st wip">UNDECIDED</span></td><td>รอพี่เจ้าของ; 2025 ไม่ rerun</td></tr>
+        <tr><td>รัน 77 จังหวัด (v2.2_local)</td><td><span class="st ok">OK</span></td><td>ครบ 77, validate ผ่าน, 8.86M แปลง</td></tr>
+      </table>
+      <h2 class="sec">คำถามที่ยังเปิดอยู่</h2>
+      <div class="cards">
+        <div class="card" style="--c:#E0A200"><h3><i></i>ใครนำเข้า production</h3><p>ใช้ <code>scripts/import_rnr.py</code> ของ flood pipeline (อ่านจาก /fs2/geodata/rnr) หรือเขียนเอง — ยังไม่ได้ถามพี่ thanakit</p></div>
+        <div class="card" style="--c:#E0A200"><h3><i></i>ช่องทางเขียน</h3><p>COPY + temp table (เร็ว) / API <code>PUT rnr</code> (~8k แถว/วินาที) / executemany (ตอนนี้)</p></div>
+        <div class="card" style="--c:#E0A200"><h3><i></i>วิธีของ production 2026</h3><p>v1.0 หรือ v2.0 — และ flood pipeline มี <code>rnr/generation.py</code> ของตัวเอง; ตารางเดียวกันจะปนสองวิธีตามปี</p></div>
+        <div class="card" style="--c:#E0A200"><h3><i></i>schedule</h3><p>ลำดับต่อจาก DOAE daily fetch (RNR ดึง DOAE จาก API เอง ไม่ผ่าน PostGIS)</p></div>
+      </div>
+    </div></div>
+  </div>
+
+</div>
+
+<script>
+const FLOW_MMD='flowchart TB\n    subgraph PRE["Phase 0 — Guard and plan (before the run)"]\n        direction LR\n        GUARD{"output root = prod / owner\'s?<br/>/fs2/geodata/rnr, 01_output"}\n        REFUSE["refuse<br/>PermissionError"]\n        SKIP{"output exists?"}\n        RUNENG["run active engine (v2.0)<br/>subprocess, log to logs/<br/>own ndwi_root: symlinks + _stack"]\n        GUARD -- "yes, no flag" --> REFUSE\n        GUARD -- "no" --> SKIP\n        SKIP -- "no / --force" --> RUNENG\n    end\n    subgraph UP["Upstream inputs (read-only)"]\n        direction LR\n        API{{"DOAE / common-db API<br/>geometry_type = parcel | buffer"}}\n        WAT[["water vector per EASE grid"]]\n        NDWI[["NDWI Feb median 2022-24<br/>owner\'s store, 27 GB"]]\n        BC[["building / canopy vectors<br/>per EASE grid"]]\n    end\n    subgraph ENG["Phase 1 — Engine v2.0: apibuffer + NDWI water + building/canopy + drop lines (owner: angkanap)"]\n        direction TB\n        F1["1. fetch parcel and buffer<br/>buffer = whole parcel is rice"]\n        W31["3.1 water in parcel: water % and ponds"]\n        W32["3.2-3.3 water >= 15 %: check all ponds<br/>else pond >= 1 rai: check, < 1 rai: cut"]\n        W35["3.4-3.5 NDWI median >= 0.2 in 2 of 3 years: cut<br/>else back to rice"]\n        B4["4. building + canopy (>= 0.25 rai)<br/>subtracted from the water-cut parcel"]\n        L45["4.5 drop rice parts narrower than 2 m"]\n        OUT[("VERSION/year/rnr_prov_year_filter0.25rai_grid_database.geoparquet<br/>1 row = 1 plot: geometry_rice + geometry_nonrice")]\n        F1 --> W31 --> W32 --> W35 --> B4 --> L45 --> OUT\n    end\n    subgraph POST["Phase 2 — Validate and sync (after the run)"]\n        direction LR\n        VAL["validate<br/>schema, unique id, year,<br/>areas >= 0, polygon types"]\n        DRY{"--apply ?"}\n        DRYOUT["dry-run: stats only"]\n        SYNC["sync: upsert on (project_year, activity_id)<br/>1 transaction per file<br/>probability = area share, empty geometry to NULL<br/>non-SQLite needs RNR_ALLOW_DB_WRITE=1"]\n        VAL --> DRY\n        DRY -- "no (default)" --> DRYOUT\n        DRY -- "yes" --> SYNC\n    end\n    subgraph DB["DB: rice_insurance (existing table, no real write yet)"]\n        direction LR\n        RN[("rnr<br/>owner: flood-insurance-assessment<br/>key project_year + activity_id")]\n    end\n    RUNENG --> F1\n    API --> F1\n    WAT --> W31\n    NDWI --> W35\n    BC --> B4\n    SKIP -. "exists: skip run" .-> VAL\n    OUT --> VAL\n    SYNC -. "gated: not enabled" .-> RN\n    classDef up fill:#EEF3F8,stroke:#7B8CA3,color:#0B2540\n    classDef ours fill:#E3F4EE,stroke:#12A67A,color:#0B2540\n    classDef dbs fill:#E1F0FA,stroke:#007ABE,color:#0B2540\n    classDef dec fill:#FFF4DC,stroke:#E0A200,color:#0B2540\n    classDef ml fill:#F0EDFE,stroke:#7C6CF0,color:#0B2540\n    classDef rred fill:#FDECEC,stroke:#E5484D,color:#0B2540\n    class API,WAT,NDWI,BC up\n    class F1,W31,W32,W35,B4,L45,VAL,RUNENG,DRYOUT ours\n    class OUT,RN dbs\n    class GUARD,SKIP,DRY dec\n    class SYNC ml\n    class REFUSE rred\n';
+const ERALL_MMD='%% ER Diagram (All): DOAE data pipeline + drought tables COPIED from the drought page (er_all.mmd, 2026-12-09, unchanged) + rnr (RNR pipeline)\nerDiagram\n\n    agriculturist_registration {\n        text year_ad PK "crop year (AD), e.g. 2026"\n        text province_name PK "province name (Thai)"\n        text activity_id PK "plot id"\n        text amphur_name "district"\n        text tambon_name "sub-district"\n        text breed_code "rice variety code"\n        text breed_name "rice variety name"\n        date plantation_date "planting date"\n        date produce_date "expected harvest date"\n        text geometry_type "parcel = surveyed shape, buffer = approximate circle (starts as buffer, may change to parcel)"\n        geometry geom "plot shape, MultiPolygon EPSG:4326"\n    }\n\n    farmer_info {\n        text year_ad PK "crop year (AD)"\n        text activity_id PK "plot id"\n        text profile_idcard "national ID (HMAC-SHA256)"\n        text profile_center_id "farmer id (HMAC-SHA256)"\n        text profile_area_id "farmer plot id (HMAC-SHA256)"\n        text doc_type_id "land title document type"\n        text doc_rai "titled area (rai/ngan/wa)"\n        text act_rai "planted area (rai/ngan/wa)"\n    }\n\n    flood_gistda {\n        date file_date "satellite image date"\n        text family "satellite family"\n        text pv_tn "province (GISTDA)"\n        real flood_area "area value from GISTDA"\n        geometry geom "flood extent, MultiPolygon EPSG:4326"\n    }\n\n    flood_observations {\n        text year_ad FK\n        text province_name FK\n        text activity_id FK\n        date flood_date "date flooding was detected"\n        real flood_percent "0-100"\n        real flood_area "rai"\n        text event_id FK "event this date belongs to, empty if none"\n    }\n\n    flood_events {\n        text year_ad FK\n        text province_name FK\n        text activity_id FK\n        text event_id PK "event id"\n        date first_flood_date\n        date last_flood_date\n        real max_flood_percent\n        int total_flood_days\n    }\n\n    flood_summary {\n        text year_ad PK, FK\n        text province_name PK, FK\n        text activity_id PK, FK\n        text flood_status "damaged / flooded / no_observation"\n        real predicted_flood_area "rai"\n        real predicted_nonflood_area "rai"\n    }\n\n    agriculturist_registration |o--o| farmer_info : "year_ad + activity_id"\n    agriculturist_registration ||--o{ flood_observations : "a plot can be flooded on many dates"\n    agriculturist_registration ||--o{ flood_events : "a plot can have many events (rounds that meet the criteria)"\n    agriculturist_registration ||--|| flood_summary : "one result per plot"\n    flood_events |o--o{ flood_observations : "event_id (a date may have no event)"\n\n    drought_plots {\n        text year_ad PK, FK "same key as registration"\n        text province_name PK, FK\n        text activity_id PK, FK\n        text amphur_name\n        text tambon_name\n        date plantation_date "4 bytes, followed daily from registration"\n        date produce_date "4 bytes"\n        varchar(16) plantation_harvest_group "e.g. May_to_Nov"\n        varchar(16) geom_hash "shape fingerprint; the shape is read from registration"\n        varchar(10) geometry_type "parcel / buffer (same values as registration)"\n        varchar(40) source_table\n        boolean flood_exit "1 byte, flooded: rows below are deleted"\n        boolean registration_exit "1 byte, vanished from registration"\n        date created_at "4 bytes"\n        date updated_at "4 bytes"\n    }\n\n    drought_summary {\n        text year_ad PK, FK\n        text province_name PK, FK\n        text activity_id PK, FK\n        varchar(15) drought_status "monitoring / drought / need_to_confirm / non_drought"\n        real confidence "float32, 0-1, NULL = not enough data"\n        date updated_status_at "4 bytes"\n    }\n\n    drought_feature {\n        text year_ad PK, FK\n        text province_name PK, FK\n        text activity_id PK, FK\n        date last_vi_date "4 bytes, extraction bookmark"\n        date last_sm_date "4 bytes, extraction bookmark"\n        date last_era5_date "4 bytes"\n        smallint max_cutoff_done "int16, 20..180"\n        real prob_p20_to_p180 "float32 x 7, frozen once stored"\n        date last_predict_date "4 bytes"\n        boolean skip_future "1 byte, result final"\n        varchar(16) model_group\n        date confirmed_at "4 bytes"\n        date updated_at "4 bytes"\n    }\n\n    drought_run {\n        bigint id PK "identity, append-only run log"\n        text year_ad\n        date as_of "data date of the run"\n        text model_version "plug-in model, kept here"\n        text mode "incremental / full / reset_for_new_model"\n        text status "success / failed / aborted"\n        text_array provinces\n        int n_plots_and_status_counts "state of the year after the run"\n        boolean check_ok\n        text run_dir "relative to the data root"\n        text idempotency_key "unique per attempt"\n        date created_at\n    }\n\n    agriculturist_registration ||--o| drought_plots : "FK (same key)"\n    flood_summary ||..o| drought_plots : "lookup: flooded = plot leaves, except drought"\n    drought_plots ||--o| drought_summary : "1 : 1"\n    drought_plots ||--o| drought_feature : "1 : 1"\n\n    style drought_plots fill:#E1F0FA,stroke:#007ABE,stroke-width:2px\n    style drought_summary fill:#E3F4EE,stroke:#12A67A,stroke-width:2px\n    style drought_feature fill:#F0EDFE,stroke:#7C6CF0,stroke-width:2px\n    style drought_run fill:#FFF4E0,stroke:#F08A24,stroke-width:2px\n\n    rnr {\n        text project_year PK "crop year (AD) = year_ad of registration"\n        text activity_id PK "plot id, unique within a year (2025: 9,647,123 rows, 0 duplicates)"\n        real predicted_rice_area "rai"\n        real predicted_nonrice_area "rai"\n        real probability_rice "NULL in 2025 (area share if computed)"\n        real probability_nonrice "NULL in 2025 (area share if computed)"\n        geometry geometry_rice "NULL = no rice part"\n        geometry geometry_nonrice "NULL = no non-rice part"\n    }\n\n    agriculturist_registration ||--o| rnr : "year_ad = project_year + activity_id (no province in the rnr key)"\n    rnr |o..o{ flood_events : "legacy flood batch only: geometry_nonrice is cut from the event geometry"\n\n    style rnr fill:#E3F4EE,stroke:#12A67A,stroke-width:3px\n';
+const DATAFLOW_MMD='%% Data flow, platform view: upstream DOAE part copied from the drought page (data_flow.mmd, 2026-12-09), RNR pipeline (ours) added; drought shown as one box.\nflowchart TB\n    subgraph UP["Upstream: DOAE data pipeline (copied from the drought page)"]\n        direction LR\n        SRC1[["Rice plot registration data"]]\n        SRC2[["GISTDA<br/>satellite flood extents"]]\n        SYS["Processing system<br/>per-plot flood assessment"]\n        REG[("agriculturist_registration<br/>1 row = 1 plot<br/>geometry_type: parcel | buffer")]\n        FG[("flood_gistda<br/>daily flood extents")]\n        OBS[("flood_observations")]\n        EVT[("flood_events")]\n        SUM[("flood_summary<br/>1 row = 1 plot result")]\n        SRC1 --> REG\n        SRC2 --> FG\n        REG --> SYS\n        FG --> SYS\n        SYS --> OBS --> EVT --> SUM\n        REG -. "every plot has one result" .-> SUM\n    end\n\n    API{{"common-db-service API<br/>read-only GET<br/>(agriculturist_registration, geometry_type = parcel | buffer)"}}\n    UP -- "plots (+ flood_status for drought)" --> API\n\n    subgraph RN["RNR pipeline (ours): per province-year, test phase"]\n        direction TB\n        P0["Phase 0: guard + plan<br/>not the production output,<br/>skip / lock / run budget"]\n        IN[["Inputs read-only:<br/>water vector, NDWI Feb median 2022-24,<br/>building + canopy vectors (per EASE grid)"]]\n        ENG["Phase 1: engine v2.2_local<br/>parcel: cut permanent water, building, canopy (+ drop slivers)<br/>buffer: the whole parcel is rice"]\n        OUT[("geoparquet per province-year<br/>test-result/VERSION/year/")]\n        VAL["Phase 2: validate<br/>schema, unique id, areas, geometry"]\n        RT[("rice_insurance.rnr<br/>1 row = 1 plot-season<br/>existing table; real write not enabled")]\n        P0 --> ENG --> OUT --> VAL\n        IN --> ENG\n        VAL -. "sync: COPY + upsert (gated, dry-run default)" .-> RT\n    end\n    API -- "plots" --> P0\n\n    LEG["Flood assessment, legacy batch<br/>(daily run does not use rnr)"]\n    RT -. "geometry_nonrice cut from the event geometry<br/>(legacy only)" .-> LEG\n    SYS -.- LEG\n\n    DR["Drought pipeline (see the drought page)<br/>drought_plots / drought_feature / drought_summary<br/>reads registration + flood_summary, not rnr"]\n    API -- "plots + flood_status" --> DR\n\n    classDef up fill:#EEF3F8,stroke:#7B8CA3,color:#0B2540\n    classDef seam fill:#FFF4DC,stroke:#E0A200,color:#0B2540\n    classDef ours fill:#E3F4EE,stroke:#12A67A,color:#0B2540\n    classDef db fill:#E1F0FA,stroke:#007ABE,color:#0B2540\n    classDef ext fill:#F0EDFE,stroke:#7C6CF0,color:#0B2540\n    classDef sib fill:#F4F6F9,stroke:#B5C0CE,color:#5F7389\n    class SRC1,SRC2,SYS,REG,FG,OBS,EVT,SUM up\n    class API seam\n    class P0,ENG,VAL ours\n    class OUT,RT db\n    class IN ext\n    class LEG,DR sib\n';
+const DATAFLOWV_MMD='%% Export for the vendor (RNR): same grey look as the drought page\'s export tab, no internal notes. DRAFT: sharing RNR with a vendor is not decided.\nflowchart TB\n    subgraph UP["Upstream: DOAE data pipeline"]\n        direction LR\n        SRC1[["Rice plot registration data"]]\n        SRC2[["GISTDA<br/>satellite flood extents"]]\n        SYS["Processing system<br/>per-plot flood assessment"]\n        REG[("agriculturist_registration<br/>rice plot registry<br/>1 row = 1 plot")]\n        FI[("farmer_info<br/>farmer data (hashed/removed)")]\n        FG[("flood_gistda<br/>daily flood extents")]\n        OBS[("flood_observations<br/>1 row = 1 plot x 1 flood date")]\n        EVT[("flood_events<br/>1 row = 1 flood round that<br/>meets the criteria (event)")]\n        SUM[("flood_summary<br/>1 row = 1 plot result<br/>damaged / flooded / no_observation")]\n        SRC1 --> REG\n        SRC1 --> FI\n        REG -. "year_ad + activity_id" .- FI\n        SRC2 --> FG\n        REG --> SYS\n        FG --> SYS\n        SYS --> OBS --> EVT --> SUM\n        REG -. "every plot has one result" .-> SUM\n    end\n    subgraph RN["Rice / non-rice processing continues the same flow"]\n        direction LR\n        RP["Processing system<br/>per-plot rice / non-rice split"]\n        RT[("rnr<br/>1 row = 1 plot result<br/>rice and non-rice area + shape")]\n        RP --> RT\n    end\n    REG -- "plots (read via API)" --> RP\n    classDef up fill:#EEF3F8,stroke:#7B8CA3,color:#0B2540\n    class SRC1,SRC2,SYS,REG,FI,FG,OBS,EVT,SUM,RP,RT up\n';
+const ER_MMD='erDiagram\n    agriculturist_registration ||--o| rnr : "join on activity_id (+ year)"\n    rnr {\n        text activity_id PK\n        int project_year PK\n        double predicted_rice_area "rai"\n        double predicted_nonrice_area "rai"\n        double probability_rice "area share, 4 dp"\n        double probability_nonrice "area share, 4 dp"\n        geometry geometry_rice "NULL = no rice part"\n        geometry geometry_nonrice "NULL = no non-rice part"\n    }\n    agriculturist_registration {\n        smallint year_ad PK\n        varchar province_name PK\n        bigint activity_id PK\n    }\n';
+const PARENT={er:'er',erall:'er',dataflow:'dataflow',dataflowv:'dataflow'};
+function switchTab(id,btn){
+  const par=PARENT[id]||id;
+  if(!btn||!btn.classList)btn=document.getElementById('btn-'+par)||btn;
+  document.querySelectorAll('.tab-panel').forEach(p=>p.classList.remove('active'));
+  document.querySelectorAll('.nav-item').forEach(b=>b.classList.remove('active'));
+  document.getElementById('tab-'+id).classList.add('active'); if(btn)btn.classList.add('active');
+  document.getElementById('nav-er-sub').classList.toggle('open',par==='er');
+  document.getElementById('nav-df-sub').classList.toggle('open',par==='dataflow');
+  document.querySelectorAll('.nav-sub-item').forEach(b=>b.classList.toggle('active',b.dataset.sec===id));
+  if(['er','erall','dataflow','dataflowv'].includes(id))render(id);
+}
+function showSub(sec){switchTab(sec,null);}
+function loadMermaid(cb,fail){
+  if(window.mermaid){cb();return;}
+  const sc=document.createElement('script');sc.src='https://cdnjs.cloudflare.com/ajax/libs/mermaid/11.12.0/mermaid.min.js';
+  sc.onload=cb;sc.onerror=()=>fail('โหลด mermaid ไม่สำเร็จ (ต้องต่ออินเทอร์เน็ต)');document.head.appendChild(sc);
+}
+const done={};
+function render(which){
+  if(done[which])return;done[which]=true;
+  const host=document.getElementById(which+'-diagram');
+  const fail=e=>{host.innerHTML='<div class="an-note">วาดแผนภาพไม่ได้ — ดูไฟล์ .mmd ในโฟลเดอร์เดียวกัน<br><small>'+(e&&e.message||e)+'</small></div>';};
+  (document.fonts&&document.fonts.ready?document.fonts.ready:Promise.resolve()).then(()=>loadMermaid(()=>{try{
+    window.mermaid.initialize({startOnLoad:false,theme:'base',securityLevel:'loose',
+      flowchart:{curve:'basis',htmlLabels:true,padding:18,nodeSpacing:40,rankSpacing:60,subGraphTitleMargin:{top:12,bottom:18},useMaxWidth:false},
+      er:{layoutDirection:'TB',entityPadding:14,minEntityWidth:170,fontSize:13,useMaxWidth:false},
+      themeVariables:{fontFamily:'Helvetica, Arial, sans-serif',fontSize:'13px',primaryColor:'#EEF3F8',primaryBorderColor:'#7B8CA3',primaryTextColor:'#0B2540',lineColor:'#5B7DA3',tertiaryColor:'#fff'}});
+    window.mermaid.render(which+'-svg',{flow:FLOW_MMD,er:ER_MMD,erall:ERALL_MMD,dataflow:DATAFLOW_MMD,dataflowv:DATAFLOWV_MMD}[which]).then(o=>{host.innerHTML=o.svg;host.classList.add('mermaid');}).catch(fail);
+  }catch(e){fail(e);}},fail));
+}
+render('flow');
+</script>
+</body>
+</html>

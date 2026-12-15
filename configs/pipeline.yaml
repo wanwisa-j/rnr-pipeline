@@ -1,0 +1,33 @@
+# RNR pipeline configuration (test phase).
+# Inputs are READ-ONLY references to the owner's locations; nothing here writes to them.
+
+year: 2026
+engine: v2.3_local                       # id from scripts/engines/VERSIONS.yaml (v1.0 baseline, v2.0 owner's latest, v2.3_local = v2.0 + local fixes + --only-ids for delta runs)
+doae_api_base: http://172.23.68.71:3001   # same common-db API as drought (00_prepare_plots.py)
+
+inputs:                          # v1.0 reads these; v2.0 has its own paths built in (same sources)
+  ease_grid: /fs2/geodata/tiling_schemes/EASE-Grids/Thailand/Thailand_ease_grid_12.5km/Thailand_ease_grid_12.5km.shp
+  building_grid_folder: /fs2/angkanap/11_RNR_77_Provinces_Extent10km/02_Building_Vector/03_Grid
+  water_grid_folder: /fs2/angkanap/11_RNR_77_Provinces_Extent10km/04_Water_Vector/03_Grid
+  canopy_grid_folder: /fs2/angkanap/11_RNR_77_Provinces_Extent10km/03_Canopy_Vector/04_Grid
+  province_list_dir: /fs6/tgia_data/20260205/02_output/00_exported_by_province_year
+
+ndwi:                            # engine v2.0: Sentinel-2 February NDWI median (owner's store, 2022-2024)
+  source: /fs2/angkanap/22_RNR_Pipeline/02_NDWI_Feb_Median      # read-only; ~27 GB
+  # root: <project>/data/ndwi_root   (default) ours: symlinks to source/<year> + writable _stack/
+  years: [2022, 2023, 2024]
+  workers: 4
+  threads: 6
+
+outputs:
+  # test phase: defaults are <project>/test-result and <project>/logs; never /fs2/geodata/rnr or the owner's 01_output
+  # (override with root: / logs: or --output-root)
+
+run:
+  workers: 6                     # v2.0: building/canopy per-grid workers (v1.0: per-grid workers)
+  max_ram_gb: 100                # v1.0 only
+  # timeout: estimated per province (src/rnr_pipeline/estimate.py) from the last known row count and our own
+  # recorded speed; uncomment to force a fixed number of seconds instead
+  # timeout_s: 3600
+  retry_on_timeout: true         # one retry with a doubled budget
+  rows_hint_roots: [/fs2/geodata/rnr]   # where earlier outputs are read (footers only) to size the run
