@@ -14,18 +14,7 @@ flowchart LR
         REG -. "year_ad + activity_id" .- PSH
     end
 
-    subgraph F["Flood"]
-        direction LR
-        SRC2[["GISTDA<br/>satellite flood extents"]]
-        FG[("flood_gistda")]
-        FSYS["Flood assessment"]
-        OBS[("flood_observations<br/>1 row = 1 plot x 1 flood date")]
-        EVT[("flood_events<br/>1 row = 1 round that<br/>meets the criteria")]
-        SUM[("flood_summary<br/>1 row = 1 plot<br/>damaged / flooded / no_observation")]
-        SRC2 --> FG --> FSYS --> OBS --> EVT --> SUM
-    end
-
-    subgraph RN["RNR (ของเรา)"]
+    subgraph RN["RNR"]
         direction LR
         P0["Phase 0: guard + plan<br/>not the production output,<br/>skip / lock / run budget"]
         IN[["Inputs read-only:<br/>water vector, NDWI Feb median 2022-24,<br/>building + canopy vectors (per EASE grid)"]]
@@ -38,7 +27,18 @@ flowchart LR
         VAL -. "sync (gated, dry-run default)" .-> RT
     end
 
-    subgraph D["Drought (ของเรา)"]
+    subgraph F["Flood"]
+        direction LR
+        SRC2[["GISTDA<br/>satellite flood extents"]]
+        FG[("flood_gistda")]
+        FSYS["Flood assessment"]
+        OBS[("flood_observations<br/>1 row = 1 plot x 1 flood date")]
+        EVT[("flood_events<br/>1 row = 1 round that<br/>meets the criteria")]
+        SUM[("flood_summary<br/>1 row = 1 plot<br/>damaged / flooded / no_observation")]
+        SRC2 --> FG --> FSYS --> OBS --> EVT --> SUM
+    end
+
+    subgraph D["Drought"]
         direction LR
         S2[["Sentinel-2 imagery"]]
         SM[["Spire soil moisture"]]

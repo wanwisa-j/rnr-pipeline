@@ -47,8 +47,8 @@ class Config:
 
 def load_config(path: str | Path | None = None) -> Config:
     path = Path(path) if path else PROJECT_ROOT / "configs" / "pipeline.yaml"
-    raw = yaml.safe_load(path.read_text()) if path.exists() else {}
-    inp, out, run, ndwi = raw.get("inputs", {}), raw.get("outputs", {}), raw.get("run", {}), raw.get("ndwi", {})
+    raw = (yaml.safe_load(path.read_text()) if path.exists() else None) or {}
+    inp, out, run, ndwi = (raw.get(k) or {} for k in ("inputs", "outputs", "run", "ndwi"))   # a section holding only comments is None
     cfg = Config()
     cfg.year = int(raw.get("year", cfg.year))
     cfg.engine = raw.get("engine", cfg.engine)

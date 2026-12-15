@@ -213,3 +213,61 @@ def test_ledger_appends_one_line_per_result_and_never_raises(tmp_path):
     assert rows[0]["engine"] == "v2.3_local" and rows[0]["new"] == 1 and "new_ids" not in rows[0] and rows[1]["detail"] == "boom"
     blocked = tmp_path / "f"; blocked.write_text("x")
     assert ledger.append(blocked, "run", "e", [{"province": "A"}]) == 0
+
+
+def test_shipped_config_loads_and_defaults_stay_inside_the_project():
+    from rnr_pipeline.config import PROJECT_ROOT, load_config
+    cfg = load_config()
+    assert cfg.engine == "v2.3_local"
+    assert cfg.output_root == str(PROJECT_ROOT / "test-result") and cfg.logs_dir == str(PROJECT_ROOT / "logs")
+    assert cfg.ndwi_root == str(PROJECT_ROOT / "data" / "ndwi_root")
+
+
+def test_config_sections_holding_only_comments_are_fine(tmp_path):
+    from rnr_pipeline.config import load_config
+    f = tmp_path / "c.yaml"; f.write_text("year: 2027\noutputs:\n  # nothing\nndwi:\nrun:\n")
+    assert load_config(f).year == 2027
+
+
+def test_a_blocked_db_sync_is_not_forgotten(tmp_path, monkeypatch):
+    """The state says 'processed' once the OUTPUT is updated; the DB hand-over is tracked separately."""
+    cfg = _cfg(tmp_path); engine = get_engine(cfg)
+    main = engine_output_path(cfg, engine, "Ang Thong", 2026); main.parent.mkdir(parents=True); make_output(main, ids=(1, 2, 3))
+    _cache(cfg.output_root, "angthong", 2026, "parcel", ["1", "2", "3"], [box(i, i, i + 1, i + 1) for i in range(3)])
+    _cache(cfg.output_root, "angthong", 2026, "buffer", [], [])
+    h = lambda i: delta.geom_hash(box(i, i, i + 1, i + 1))
+    registry = reg([("1", "parcel", h(0)), ("2", "parcel", "MOVED"), ("4", "parcel", "N")])     # 2 changed, 3 removed, 4 new
+    made = {"calls": [], "all_ids": ["1", "2", "4"], "engine_keeps": {"1", "2", "3", "4"}}
+    sent = []
+
+    def fake_sync(db, path, year, *, apply, only_ids=None, delete_ids=None, **kw):
+        if not apply:
+            return {"applied": False}
+        if sent == [] and made.get("block"):
+            raise PermissionError("gate closed")
+        sent.append((sorted(only_ids), sorted(delete_ids)))
+        return {"applied": True}
+    monkeypatch.setattr(delta, "sync_file", fake_sync)
+    made["block"] = True
+    r = delta.run_delta(cfg, "Ang Thong", 2026, db=object(), apply_db=True, fetch=lambda p, y: registry, execute=_fake_exec(made))
+    assert r["status"] == "failed" and "gate closed" in r["detail"] and r["db_pending"] == 3     # 2,4 upsert + 3 delete
+    sp = delta.state_path(cfg.output_root, 2026, "Ang Thong")
+    assert delta.load_state(sp) is not None and sorted(gpd.read_parquet(main).activity_id) == ["1", "2", "4"]
+    # nothing changed in the registry any more, the gate is open now: the pending ids still reach the DB
+    made["block"] = False; made["calls"].clear()
+    r2 = delta.run_delta(cfg, "Ang Thong", 2026, db=object(), apply_db=True, fetch=lambda p, y: registry, execute=_fake_exec(made))
+    assert r2["status"] == "unchanged" and made["calls"] == [] and sent == [(["2", "4"], ["3"])]
+    assert not delta.pending_path(sp).exists()
+    r3 = delta.run_delta(cfg, "Ang Thong", 2026, db=object(), apply_db=True, fetch=lambda p, y: registry, execute=_fake_exec(made))
+    assert r3["status"] == "unchanged" and len(sent) == 1                                        # and only once
+
+
+def test_a_file_only_run_leaves_the_db_work_pending(tmp_path):
+    cfg = _cfg(tmp_path); engine = get_engine(cfg)
+    main = engine_output_path(cfg, engine, "Ang Thong", 2026); main.parent.mkdir(parents=True); make_output(main, ids=(1,))
+    _cache(cfg.output_root, "angthong", 2026, "parcel", ["1"], [box(0, 0, 1, 1)]); _cache(cfg.output_root, "angthong", 2026, "buffer", [], [])
+    registry = reg([("1", "parcel", delta.geom_hash(box(0, 0, 1, 1))), ("2", "parcel", "N")])
+    made = {"calls": [], "all_ids": ["1", "2"], "engine_keeps": {"1", "2"}}
+    r = delta.run_delta(cfg, "Ang Thong", 2026, fetch=lambda p, y: registry, execute=_fake_exec(made))
+    assert r["status"] == "success"
+    assert delta.load_pending(delta.state_path(cfg.output_root, 2026, "Ang Thong"))["upsert"] == {"2"}

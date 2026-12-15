@@ -14,6 +14,13 @@ flowchart LR
         REG -. "year_ad + activity_id" .- PSH
     end
 
+    subgraph RN["RNR"]
+        direction LR
+        RP["Processing system<br/>per-plot rice / non-rice split"]
+        RT[("rnr<br/>1 row = 1 plot result<br/>rice and non-rice area + shape")]
+        RP --> RT
+    end
+
     subgraph F["Flood"]
         direction LR
         SRC2[["GISTDA<br/>satellite flood extents"]]
@@ -23,13 +30,6 @@ flowchart LR
         EVT[("flood_events<br/>1 row = 1 round that<br/>meets the criteria")]
         SUM[("flood_summary<br/>1 row = 1 plot<br/>damaged / flooded / no_observation")]
         SRC2 --> FG --> FSYS --> OBS --> EVT --> SUM
-    end
-
-    subgraph RN["RNR (ของเรา)"]
-        direction LR
-        RP["Processing system<br/>per-plot rice / non-rice split"]
-        RT[("rnr<br/>1 row = 1 plot result<br/>rice and non-rice area + shape")]
-        RP --> RT
     end
 
     subgraph D["Drought"]

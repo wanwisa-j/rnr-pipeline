@@ -26,8 +26,14 @@ Buffer plots are not analysed: whole buffer = rice. Parcel plots get water / bui
 | Run ledger (date, engine, counts, status per province) | `<root>/_state/runs.jsonl` |
 | Per-plot state (hash, type, `processed_at`, engine family, `in_output`) | `<root>/_state/<year>/<slug>.parquet` |
 | Plan of each delta run | `<root>/_state/<year>/plans/` |
+| DB hand-over still owed (gate closed, dry-run, DB error) | `<root>/_state/<year>/<slug>.dbpending.json`; the next `delta --apply` sends it even if nothing else changed |
 | Run logs | `logs/` |
 | Timing stats for budgets | `logs/runtime_stats.jsonl` (full runs only) |
+
+## DB notes
+- The state tracks what the OUTPUT file has processed; what the DB has received is tracked by `.dbpending.json`, so a blocked or failed sync is never forgotten.
+- The table name is unqualified: the connection `search_path` must put `rice_insurance` first (test DB URL: `...?options=-csearch_path%3Drice_insurance,public`).
+- A first load of a province into an empty table is `sync-db`, not `delta` (delta sends only ids it processed or removed).
 
 ## Full run / failures
 - `python -m rnr_pipeline.cli run --year 2026 --jobs 4`; rerun the same command to continue (existing outputs are skipped, locks are per province).

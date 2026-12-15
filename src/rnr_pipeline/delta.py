@@ -203,6 +203,45 @@ def merge_outputs(existing: Path | None, delta: Path | None, drop_ids: set[str],
     return Path(out_tmp)
 
 
+
+# ------------------------------------------------------------------ DB hand-over bookkeeping
+# The state records what the OUTPUT FILE has processed. What the DB has received is tracked separately: ids whose
+# upsert/delete has not reached the DB yet (gate closed, dry-run, DB error) wait in <slug>.dbpending.json and are
+# sent by the next run that applies to the DB -- even when nothing else changed. Otherwise a blocked sync would
+# be forgotten because the state already says "processed".
+def pending_path(sp: Path) -> Path:
+    return sp.with_suffix(".dbpending.json")
+
+
+def load_pending(sp: Path) -> dict:
+    try:
+        d = json.loads(pending_path(sp).read_text())
+        return {"upsert": set(map(str, d.get("upsert", []))), "delete": set(map(str, d.get("delete", [])))}
+    except (OSError, ValueError):
+        return {"upsert": set(), "delete": set()}
+
+
+def save_pending(sp: Path, pend: dict) -> None:
+    p = pending_path(sp)
+    if not pend["upsert"] and not pend["delete"]:
+        p.unlink(missing_ok=True)
+        return
+    tmp = p.with_name(p.name + ".tmp")
+    tmp.write_text(json.dumps({"upsert": sorted(pend["upsert"]), "delete": sorted(pend["delete"])}))
+    os.replace(tmp, p)
+
+
+def _hand_over(res: dict, sp: Path, pend: dict, db, main_out: Path, year: int, ok_status: str) -> dict:
+    """Send the pending upserts/deletes to the DB. On success the pending file is cleared; on any failure it is kept."""
+    try:
+        res["db"] = sync_file(db, main_out, year, apply=True, only_ids=pend["upsert"], delete_ids=pend["delete"])
+    except Exception as exc:                                              # write gate closed, connection lost, ...
+        save_pending(sp, pend)
+        return {**res, "status": "failed", "detail": f"{type(exc).__name__}: {exc}", "db_pending": len(pend["upsert"]) + len(pend["delete"])}
+    save_pending(sp, {"upsert": set(), "delete": set()})
+    return {**res, "status": ok_status}
+
+
 # ------------------------------------------------------------------ one province-year
 def run_delta(cfg: Config, province: str, year: int, *, plan_only: bool = False, db=None, apply_db: bool = False,
               allow_prod_output: bool = False, parallel_jobs: int = 1, keep_work: bool = False,
@@ -240,6 +279,11 @@ def run_delta(cfg: Config, province: str, year: int, *, plan_only: bool = False,
             if not plan.todo and not plan.removed:
                 if bootstrapped:
                     save_state(sp, state)
+                pend = load_pending(sp)
+                if db is not None and apply_db and (pend["upsert"] or pend["delete"]) and main_out.exists():
+                    return _hand_over(res, sp, pend, db, main_out, year, "unchanged")
+                if pend["upsert"] or pend["delete"]:
+                    res["db_pending"] = len(pend["upsert"]) + len(pend["delete"])
                 return {**res, "status": "unchanged"}
 
             work = Path(cfg.output_root) / "_delta" / f"{slug}_{year}_{ts}"
@@ -279,12 +323,16 @@ def run_delta(cfg: Config, province: str, year: int, *, plan_only: bool = False,
             save_state(sp, update_state(state, registry, set(plan.todo), set(plan.removed), out_ids, family, ts))
             res.update(status="success", output=str(main_out), rows=len(out_ids), dropped_by_engine=len(dropped_by_engine),
                        seconds=round(time.time() - t0, 1))
-            if db is not None:
-                try:
-                    res["db"] = sync_file(db, main_out, year, apply=apply_db, only_ids=plan.todo,
-                                          delete_ids=set(plan.removed) | dropped_by_engine)
-                except PermissionError as exc:                            # write gate closed
-                    res.update(status="failed", detail=str(exc))
+            pend = load_pending(sp)
+            pend["upsert"] |= set(plan.todo) - dropped_by_engine
+            pend["delete"] |= set(plan.removed) | dropped_by_engine
+            pend["upsert"] -= pend["delete"]
+            if db is not None and apply_db:
+                res = _hand_over(res, sp, pend, db, main_out, year, "success")
+            else:
+                save_pending(sp, pend)                                    # not sent: a later --apply run will send it
+                if db is not None:
+                    res["db"] = sync_file(db, main_out, year, apply=False, only_ids=pend["upsert"], delete_ids=pend["delete"])
             if not keep_work:
                 shutil.rmtree(work, ignore_errors=True)
             return res
