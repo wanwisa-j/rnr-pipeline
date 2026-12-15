@@ -30,7 +30,7 @@ FLOW_A = FLOW_A.replace("const W=1850,H=3680,TX=70,R=6,CH=6.5;", "const W=1700,H
 FLOW_A = FLOW_A.replace("'Daily inference pipeline flowchart'", "'RNR pipeline flowchart'")
 FLOW_A = re.sub(r"\n  cluster\(-20,90,1800,570,[^\n]*\n  cluster\(-30,705,1800,2790,[^\n]*\n",
                 "\n  cluster(-20,90,1620,590,'Phase 0 — Guard และ plan');\n"
-                "  cluster(-30,705,1630,1190,'Phase 1 — Engine v2.2_local (ต่อจังหวัด-ปี)');\n"
+                "  cluster(-30,705,1630,1190,'Phase 1 — Engine v2.3_local (ต่อจังหวัด-ปี)');\n"
                 "  cluster(-30,1930,1630,980,'Phase 2 — Validate และ sync');\n", FLOW_A)
 assert "Phase 2 — Validate" in FLOW_A, "cluster lines not replaced"
 FLOW_B1 = between(SRC, "  // edges: [from,to,label,waypoints]", "// straight down", True)
@@ -44,7 +44,16 @@ ER_HELP = between(SRC, "const NS='http://www.w3.org/2000/svg';\nconst e=", "(fun
 
 # ---- Data Flow + Export: the drought page now draws RNR itself, so both functions are copied VERBATIM (no patching).
 #      (Earlier builds patched the older, RNR-free drought code; that approach was dropped on 2026-12-09.)
-assert "RNR pipeline" in DF and "RNR" in DFV or "rnr" in DFV.lower(), "the drought page no longer contains RNR in its data flow - decide how to add it"
+# Since 2026-12-14 the drought page draws the data flow from mermaid sources embedded as consts (DATAFLOW_MMD / DFV_MMD) next to
+# addZoom/drawFlow. That block is copied verbatim; the two consts are replaced with OUR sources (docs/flowchart/rnr_*_data_flow.mmd),
+# which start from the drought page's text and carry our changes (RNR box before Flood, no "(ของเรา)", engine version).
+import json
+DF_BLOCK = between(SRC, "// ── DATA FLOW: mermaid", "let dfDone=false;")
+assert "const DATAFLOW_MMD=" in DF_BLOCK and "const DFV_MMD=" in DF_BLOCK, "the drought page no longer embeds DATAFLOW_MMD / DFV_MMD"
+for _name, _file in (("DATAFLOW_MMD", "rnr_platform_data_flow.mmd"), ("DFV_MMD", "rnr_vendor_data_flow.mmd")):
+    _src = (ROOT / "docs/flowchart" / _file).read_text()
+    DF_BLOCK = re.sub(r"const %s=.*?;\n" % _name, lambda m, n=_name, t=_src: "const %s=%s;\n" % (n, json.dumps(t, ensure_ascii=False)), DF_BLOCK, count=1, flags=re.S)
+assert "RNR" in DF_BLOCK
 
 # ---------------------------------------------------------------- our flow content
 NODES = r"""const SP=520,RT=1130,FR=1450;
@@ -57,7 +66,7 @@ NODES = r"""const SP=520,RT=1130,FR=1450;
   node('LOCKED','pill',RT,460,'skp',['ข้าม — มี process/เครื่องอื่นรันอยู่']);
   node('BUDGET','rect',SP,600,'dbs',['คำนวณงบเวลาต่อจังหวัด (ไม่ใช่ค่าคงที่)','โมเดลเวลา × จำนวนแถวรอบล่าสุด × safety × จำนวน jobs','เรียนรู้จาก logs/runtime_stats.jsonl · scale ไม่ต่ำกว่า 1']);
   // Phase 1
-  node('RUN','rect',SP,790,'ml',['รัน engine v2.2_local (subprocess · process group ของตัวเอง)','--province · --year · --out-root · --ndwi-root']);
+  node('RUN','rect',SP,790,'ml',['รัน engine v2.3_local (subprocess · process group ของตัวเอง)','--province · --year · --out-root · --ndwi-root']);
   node('WATCH','rect',RT,790,'amber',['ผู้เฝ้าเวลา: เกินงบ → ฆ่าทั้ง process group','retry 1 ครั้ง (งบ × 2) · ยังเกิน → failed (timeout)']);
   node('FETCH','rect',SP,930,'dbs',['1. ดึง DOAE ผ่าน API 2 ครั้ง','geometry_type = parcel | buffer','buffer → ข้าวทั้งแปลง ไม่ตัดอะไร']);
   node('REGDB','cyl',RT,930,'dbs',['agriculturist_registration · API','base · อ่านอย่างเดียว']);
@@ -272,7 +281,9 @@ PANELS = PANELS.replace('__DF_PANELS__', DF_PANELS)
 
 html = (HEAD + "\n<body>\n" + ASIDE_TOP.replace("<body>", "").lstrip("\n") + NAV + ASIDE_END + "\n\n" + PANELS + REST + "</div>\n\n<script>\n"
         + "const ERALL_MMD=" + repr(ER_ALL) + ";\n"
-        + LOADM + "\n" + DF + "\n" + DFV + "\n"
+        + LOADM + "\n" + DF_BLOCK + DF + "\n" + DFV + "\n"
         + FLOW_JS + "\n" + ZOOM + "\n" + ER_HELP + ER_JS + SWITCH + "</script>\n</body>\n</html>\n")
+html = html.replace("ข้อมูลจาก DOAE มาถึง drought pipeline และออกไปแพลตฟอร์มอย่างไร", "ข้อมูลจาก DOAE มาถึง RNR pipeline (และ drought) ผ่าน API อย่างไร")
+html = re.sub(r"data flow ของข้อมูลที่ส่งออกให้ vendor \(แบบย่อ[^<]*", "data flow ของข้อมูลที่ส่งออกให้ vendor", html)
 OUT.write_text(html)
 print("written", OUT, len(html))

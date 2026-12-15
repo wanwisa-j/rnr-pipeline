@@ -1,5 +1,12 @@
 # Design changelog (newest first)
 
+## 2026-12-15 v9 — engine v2.3_local, delta rule, Dagster step; build script repaired
+- Engine versions: v2.3_local row (v2.2_local + `--only-ids`) and badge "active · v2.3_local"; v2.2_local is now a LOCAL PATCH row (history). Flow tab and the data flow label the active engine v2.3_local.
+- Run tab: `delta` in the CLI table and examples (`--plan-only` first). Status tab: delta rule (all 77 provinces checked: 8.89M plots, 47,556 new, 5.40M changed, 20,789 left the registry), delta DB hand-over (never deletes rnr rows), service write mode (fake client only), Dagster `rnr_asset` tested on dev 95.
+- Data Flow: RNR group sits before Flood (its link to flood no longer runs through it); "(ของเรา)" removed from the group names; sources are `docs/flowchart/rnr_platform_data_flow.mmd` / `rnr_vendor_data_flow.mmd`.
+- `docs/tools/build_rnr_page.py` repaired: the drought page now embeds the data flow as mermaid consts (DATAFLOW_MMD / DFV_MMD); the block is copied and the two consts are replaced with our .mmd sources. The page it builds matches the hand-patched one of 2026-12-14 except the items above. Screenshots rendered with headless Chrome through a temporary local server (the page loads mermaid from `/_vendor/`). Snapshot: `2026-12-15_v9-rnr-pipeline.html` + `_flow/_dataflow/_versions/_status.png`.
+- Not changed: the Pipeline Flow tab still draws one province run; the delta pre-step (registry check, state, merge) is described in the Run tab and docs/RUNBOOK.md only.
+
 ## 2026-12-09 v8 — copied from the drought page (it now contains RNR itself)
 The drought page (updated 15:11) now draws RNR in its own ER All, Data Flow and Export. The RNR page stopped patching the older drought code and now copies these VERBATIM: ER All diagram + legend (drought tables coloured, `rnr` grey — as on the drought page), Data Flow and Export functions + panels, and the sub-menu names/order (ER: All, RNR · Data Flow: Pipeline, Export สำหรับ vendor; the ER parent opens All). The Flow, ER (RNR), Run, Engine versions and Status tabs stay ours. Screenshots `2026-12-09_v8-rnr-pipeline_*.png`.
 Note: the `2026-12-09_v7-rnr-pipeline_*.png` screenshots were deleted by mistake when the v8 set was generated (v1-v6 are intact); the v7 states are described in the entries below.
