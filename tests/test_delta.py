@@ -221,7 +221,7 @@ def test_ledger_appends_one_line_per_result_and_never_raises(tmp_path):
 def test_shipped_config_loads_and_defaults_stay_inside_the_project():
     from rnr_pipeline.config import PROJECT_ROOT, load_config
     cfg = load_config()
-    assert cfg.engine == "v2.4_local"
+    assert cfg.engine == "v2.5_local"
     assert cfg.output_root == str(PROJECT_ROOT / "test-result") and cfg.logs_dir == str(PROJECT_ROOT / "logs")
     assert cfg.ndwi_root == str(PROJECT_ROOT / "data" / "ndwi_root")
 

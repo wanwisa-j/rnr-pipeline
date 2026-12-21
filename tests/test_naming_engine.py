@@ -26,7 +26,7 @@ def test_output_path_v1_and_v2_layouts():
 
 def test_manifest_hashes_match_verbatim_copies():
     m = load_manifest()
-    assert m["active"] == "v2.4_local"
+    assert m["active"] == "v2.5_local"
     for eid in m["engines"]:
         bad = [f for f in verify(get_engine(engine_id=eid, manifest=m)) if not f["ok"]]
         assert not bad, f"{eid}: edited/missing engine files {bad}"
@@ -212,3 +212,37 @@ def test_v2_4_keeps_the_state_family_and_output_name_of_v2_0():
     v20, v24 = get_engine(Config(engine="v2.0")), get_engine(Config(engine="v2.4_local"))
     assert v24.version_tag == v20.version_tag and v24.supports_only_ids
     assert (v24.dir / "PATCH_valid_output_vs_v2.3.diff").exists()
+
+
+def _load_rice_frame():
+    """rice_frame() of the v2.5_local entry script, extracted with ast (no rasterio / network imports needed)."""
+    import ast
+    import pandas as pd
+    e = get_engine(Config(engine="v2.5_local"))
+    tree = ast.parse((e.dir / e.entry).read_text())
+    fn = next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == "rice_frame")
+    ns = {"pd": pd}
+    exec(compile(ast.Module([fn], []), "rice_frame", "exec"), ns)
+    return ns["rice_frame"]
+
+
+def test_v2_5_a_run_whose_parcels_are_all_masked_has_an_empty_rice_set_and_does_not_crash():
+    import geopandas as gpd
+    import pandas as pd
+    from shapely.geometry import box
+    rice_frame = _load_rice_frame()
+    buf = pd.DataFrame({"activity_id": ["b1"], "geometry": [box(0, 0, 1, 1)], "doae_area": [1.0]})
+    # what the engine really had on 2026-12-18: rice difference gave 0 rows -> an empty frame WITHOUT the columns
+    no_cols = gpd.GeoDataFrame()
+    assert list(rice_frame(no_cols, buf).activity_id) == ["b1"]                          # buffers alone
+    assert list(rice_frame(no_cols, buf.iloc[0:0]).columns) == ["activity_id", "geometry"]  # nothing at all: empty, but with columns
+    assert len(rice_frame(no_cols, buf.iloc[0:0])) == 0
+    parcel = gpd.GeoDataFrame({"activity_id": ["p1"], "geometry": [box(2, 2, 3, 3)], "extra": [1]}, geometry="geometry")
+    assert sorted(rice_frame(parcel, buf).activity_id) == ["b1", "p1"]                    # the normal case is unchanged
+    assert rice_frame(None, parcel).shape == (1, 2)
+
+
+def test_v2_5_keeps_the_state_family_and_is_the_active_engine():
+    v20, v25 = get_engine(Config(engine="v2.0")), get_engine(Config(engine="v2.5_local"))
+    assert v25.version_tag == v20.version_tag and v25.supports_only_ids and (v25.dir / "PATCH_empty_rice_vs_v2.4.diff").exists()
+    assert get_engine(Config()).id == "v2.5_local"

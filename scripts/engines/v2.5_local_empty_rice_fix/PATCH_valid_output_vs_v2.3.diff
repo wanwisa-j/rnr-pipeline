@@ -1,0 +1,40 @@
+--- ../v2.3_local_delta_ids/rnr_processing_apibuffer_water15pct_pond1rai_ndwiFebMedian3y_building_canopy_droplines.py	2026-12-15 10:45:04.230867121 +0700
++++ rnr_processing_apibuffer_water15pct_pond1rai_ndwiFebMedian3y_building_canopy_droplines.py	2026-12-15 18:20:55.384592219 +0700
+@@ -137,6 +137,20 @@
+ 
+ # ---------------------------------------------------------------- LOCAL PATCH (v2.1_local, not the owner's)
+ ROBUST_FALLBACKS = []          # (activity_id, step) for every parcel that needed a fallback
++REPAIRED_INVALID = []          # [v2.4_local] (activity_id, column) for every output geometry repaired with make_valid
++
++
++def repair_invalid(geoms, ids, column, empty):
++    """[v2.4_local] Every geometry written to the output must be VALID: the common-db-service rejects an invalid one
++    (HTTP 422, the whole batch). The safe_difference fallbacks can return a result that is computed but not valid
++    (Phichit 2026: 'Holes are nested'). Only the invalid ones are repaired (make_valid, polygon parts kept); valid
++    geometries are untouched. Every repair is listed in the summary. Returns a new object array."""
++    out = np.array(geoms, dtype=object)
++    for i in np.where(~shapely.is_valid(out))[0]:
++        fixed = rp._to_polygon_geom(shapely.make_valid(out[i]))
++        out[i] = fixed if fixed is not None and not fixed.is_empty else empty
++        REPAIRED_INVALID.append((str(ids[i]), column))
++    return out
+ 
+ 
+ def safe_difference(o, r, aid=None):
+@@ -373,6 +387,8 @@
+     empty = shapely.Polygon()
+     rg = np.array([g if rp._is_valid_polygon_geom(g) else empty for g in rg], dtype=object)
+     non = np.array([g if rp._is_valid_polygon_geom(g) else empty for g in non], dtype=object)
++    rg = repair_invalid(rg, base.activity_id.values, "geometry_rice", empty)          # [v2.4_local]
++    non = repair_invalid(non, base.activity_id.values, "geometry_nonrice", empty)     # [v2.4_local]
+     ra = np.zeros(len(base))
+     na = np.zeros(len(base))
+     ok_r = ~shapely.is_empty(rg)
+@@ -423,6 +439,7 @@
+         "buffer_nonrice_rai": round(float(na[gt == "buffer"].sum()), 4),
+         "area_diff_rai": round(doae_rai - float(ra.sum() + na.sum()), 4),
+         "drop_lines": {"width_m": a.line_width, **sl},
++        "repaired_invalid_geometry": {"count": len(REPAIRED_INVALID), "ids": [[a_, c_] for a_, c_ in REPAIRED_INVALID]},   # [v2.4_local]
+         "robust_difference_fallbacks": {"count": len(ROBUST_FALLBACKS), "by_step": {k: sum(1 for _, x in ROBUST_FALLBACKS if x == k) for k in sorted({x for _, x in ROBUST_FALLBACKS})}, "activity_ids": [a_ for a_, _ in ROBUST_FALLBACKS][:50]},
+         "minutes": round((time.time() - T) / 60, 1),
+     }

@@ -1,0 +1,30 @@
+--- ../v2.4_local_valid_output/rnr_processing_apibuffer_water15pct_pond1rai_ndwiFebMedian3y_building_canopy_droplines.py	2026-12-21 11:10:54.498794860 +0700
++++ rnr_processing_apibuffer_water15pct_pond1rai_ndwiFebMedian3y_building_canopy_droplines.py	2026-12-21 11:10:54.906794841 +0700
+@@ -137,6 +137,18 @@
+ 
+ # ---------------------------------------------------------------- LOCAL PATCH (v2.1_local, not the owner's)
+ ROBUST_FALLBACKS = []          # (activity_id, step) for every parcel that needed a fallback
++def rice_frame(rice_p, B):
++    """[v2.5_local] activity_id + geometry of every rice part (parcel rice + whole buffers), possibly EMPTY.
++    v2.4 indexed rice_p[["activity_id", "geometry"]] directly: when every parcel of the run is covered by masks (a delta of one plot
++    that is all canopy, Surat Thani 2026-12-18) rice_p is an empty frame WITHOUT those columns and the run died with a KeyError.
++    A fully masked parcel is simply a plot without rice (rice 0, the whole parcel non-rice), as in a full-province run."""
++    cols = ["activity_id", "geometry"]
++    parts = [x[cols] for x in (rice_p, B) if x is not None and len(x)]
++    if parts:
++        return pd.concat(parts, ignore_index=True)
++    return pd.DataFrame({"activity_id": pd.Series([], dtype=str), "geometry": pd.Series([], dtype=object)})
++
++
+ REPAIRED_INVALID = []          # [v2.4_local] (activity_id, column) for every output geometry repaired with make_valid
+ 
+ 
+@@ -376,7 +388,7 @@
+     # 5. final output (rnr_processing schema) ---------------------------------------------------------
+     t0 = time.time()
+     B = D[~isp]
+-    rice = pd.concat([rice_p[["activity_id", "geometry"]], B[["activity_id", "geometry"]]], ignore_index=True)
++    rice = rice_frame(rice_p, B)                                                      # [v2.5_local]
+     base = D[["activity_id", "doae_area", "geometry"]].merge(
+         rice.rename(columns={"geometry": "_rice"}), on="activity_id", how="left")
+     hr = base._rice.notna().values
