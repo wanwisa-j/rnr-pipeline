@@ -379,7 +379,6 @@ docker compose run --rm rnr delta --year 2026 --provinces "Ang Thong"
       </div>
       <h2 class="sec">Dagster (ใช้งานแล้วบน prod)</h2>
       <div class="card"><p>asset <code>rnr_asset</code> (กลุ่ม <code>rnr</code>) ใน <code>rice_insurance_job</code>: doae_preparation → <b>rnr</b> → flood_download · Dagster (72) → SSH → <code>scripts/rnr_delta_host.sh</code> (<code>docker run --network host</code> จำกัด CPU/RAM) → <code>rnr_pipeline.cli delta</code> ต่อปีที่เปิดอยู่ · ตั้งค่า: <code>RNR_SSH_SUFFIX</code> (95), <code>RNR_APPLY_DB</code> (1 = เขียน DB), <code>RNR_JOBS</code>, <code>RNR_HOST_ENV</code>, <code>RNR_FAIL_ON_ERROR</code>; ฝั่ง pipeline <code>.env</code>: <code>RNR_DB_ACCESS=service</code>, <code>RNR_ALLOW_DB_WRITE=1</code> · เอกสาร: <code>docs/RUNBOOK.md</code> (repo นี้) และ <code>docs/pipelines/rnr.md</code> (orchestrator)</p></div>
-    </div>
     </div></div>
   </div>
 
@@ -489,7 +488,6 @@ docker compose run --rm rnr delta --year 2026 --provinces "Ang Thong"
         <div class="card" style="--c:#E0A200"><h3><i></i>แจ้งเตือนเมื่อ RNR ล้ม</h3><p>ล้มแบบ soft จึงไม่มีอีเมล run ล้ม — ต้องมีคนดู check <code>delta_run_ok</code> หรือเพิ่มการแจ้งเตือน</p></div>
         <div class="card" style="--c:#E0A200"><h3><i></i>รันบนเครื่อง 95</h3><p>Dagster prod สั่ง RNR ไปรันที่เครื่อง 95 (ตั้งใจ) — ถ้า 95 ปิดหรือ docker ล่ม RNR ล้มแบบ soft และ rnr ไม่อัปเดต</p></div>
       </div>
-    </div>
     </div></div>
   </div>
 
