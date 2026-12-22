@@ -18,13 +18,13 @@ flowchart LR
         direction LR
         P0["Phase 0: guard + plan<br/>not the production output,<br/>skip / lock / run budget"]
         IN[["Inputs read-only:<br/>water vector, NDWI Feb median 2022-24,<br/>building + canopy vectors (per EASE grid)"]]
-        ENG["Phase 1: engine v2.3_local<br/>parcel: cut permanent water, building, canopy<br/>buffer: the whole parcel is rice"]
+        ENG["Phase 1: engine v2.4_local<br/>parcel: cut permanent water, building, canopy<br/>buffer: the whole parcel is rice"]
         OUT[("geoparquet per province-year<br/>test-result/VERSION/year/")]
         VAL["Phase 2: validate<br/>schema, unique id, areas, geometry"]
-        RT[("rnr<br/>1 row = 1 plot-season<br/>existing table; real write not enabled")]
+        RT[("rnr<br/>1 row = 1 plot-season<br/>existing table; filled daily through common-db-service")]
         P0 --> ENG --> OUT --> VAL
         IN --> ENG
-        VAL -. "sync (gated, dry-run default)" .-> RT
+        VAL -. "sync (common-db-service, daily delta)" .-> RT
     end
 
     subgraph F["Flood"]

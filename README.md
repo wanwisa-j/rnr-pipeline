@@ -2,7 +2,7 @@
 
 Rice / non-rice (RNR) split of DOAE registered plots: DOAE API → engine → validated geoparquet → `rice_insurance.rnr`.
 Structured like the drought and DOAE pipelines (engine → validate → DB sync → docker; Dagster-pluggable later).
-**Test phase**: outputs go to `test-result/`; DB writes are opt-in and not enabled.
+**Status**: runs daily on Dagster prod as step 3 of `rice_insurance_job` (doae → rnr → flood …) since 2026-12-17; outputs and state live in `test-result/`; `rice_insurance.rnr` is written through common-db-service (needs `--apply` and `RNR_ALLOW_DB_WRITE=1`).
 
 ## Flow
 
@@ -26,13 +26,13 @@ flowchart LR
         direction LR
         P0["Phase 0: guard + plan<br/>not the production output,<br/>skip / lock / run budget"]
         IN[["Inputs read-only:<br/>water vector, NDWI Feb median 2022-24,<br/>building + canopy vectors (per EASE grid)"]]
-        ENG["Phase 1: engine v2.3_local<br/>parcel: cut permanent water, building, canopy<br/>buffer: the whole parcel is rice"]
+        ENG["Phase 1: engine v2.4_local<br/>parcel: cut permanent water, building, canopy<br/>buffer: the whole parcel is rice"]
         OUT[("geoparquet per province-year<br/>test-result/VERSION/year/")]
         VAL["Phase 2: validate<br/>schema, unique id, areas, geometry"]
-        RT[("rnr<br/>1 row = 1 plot-season<br/>existing table; real write not enabled")]
+        RT[("rnr<br/>1 row = 1 plot-season<br/>existing table; filled daily through common-db-service")]
         P0 --> ENG --> OUT --> VAL
         IN --> ENG
-        VAL -. "sync (gated, dry-run default)" .-> RT
+        VAL -. "sync (common-db-service, daily delta)" .-> RT
     end
 
     subgraph F["Flood"]
@@ -81,7 +81,7 @@ How a run works (delta rule: only new and changed plots are processed):
 flowchart LR
     REG[("agriculturist_registration<br/>(via DOAE API: parcel + buffer)")]
     PLAN["delta --plan-only<br/>classify ids vs state:<br/>new / changed / removed / unchanged"]
-    ENG["engine v2.3_local --only-ids<br/>parcel: cut water, building, canopy<br/>buffer: whole polygon = rice"]
+    ENG["engine v2.4_local --only-ids<br/>parcel: cut water, building, canopy<br/>buffer: whole polygon = rice"]
     MERGE["merge into province output<br/>(drop changed + removed, add delta)<br/>validate, atomic replace"]
     ST[("_state/&lt;year&gt;/&lt;slug&gt;.parquet<br/>_state/runs.jsonl")]
     DB[("rice_insurance.rnr<br/>upsert delta ids only (no deletes)<br/>gated: --apply + RNR_ALLOW_DB_WRITE=1")]
@@ -121,7 +121,7 @@ erDiagram
 
 | Path | Purpose |
 |---|---|
-| `scripts/engines/` | versioned engines + `VERSIONS.yaml` manifest with sha256: v1.0 baseline, v2.0 owner's latest (pristine copy), v2.1/v2.2 local fixes, **v2.3_local active** (adds `--only-ids`) |
+| `scripts/engines/` | versioned engines + `VERSIONS.yaml` manifest with sha256: v1.0 baseline, v2.0 owner's latest (pristine copy), v2.1–v2.4 local patches (v2.3 adds `--only-ids`, v2.4 repairs invalid output geometry), **v2.4_local active** (what Dagster prod runs); v2.5_local (empty-rice fix) is ready on branch `fix/empty-rice-frame`, not deployed |
 | `src/rnr_pipeline/` | wrapper: engine runner + prod guard, delta rule (`delta.py`), run ledger, validation, DB tables/sync, CLI, Dagster-pluggable `pipeline.py` |
 | `docs/ENGINE_VERSIONS.md` | which engine version, what changed v1.0→v2.0, which data came from which, how to adopt a new version |
 | `docs/db_schema.md`, `docs/db/rnr_table_reference.sql` | DB: uses the existing `rice_insurance.rnr` (reference copy, do not apply) |
@@ -153,7 +153,7 @@ CLI: `rnr-pipeline [--engine <id>] {engines,plan,run,delta,validate,sync-db,all,
 ## Safety
 - Never call an engine without an output root: v1.0 defaults to `/fs2/geodata/rnr` (production), v2.0 to the owner's `22_RNR_Pipeline/01_output`. The wrapper refuses both.
 - `/fs2`, `/fs6` are mounted read-only in the container; originals are never modified.
-- DB: dry-run by default; real (non-SQLite) writes also need `RNR_ALLOW_DB_WRITE=1` — **no real write has been enabled or made**.
+- DB: dry-run by default; a real write needs `--apply` AND `RNR_ALLOW_DB_WRITE=1` (set in the repo `.env`, which prod and dev share through NFS). Real writes are enabled and in daily use since 2026-12-17; rows are never deleted.
 - Upsert per file in one transaction (same as flood-insurance-assessment `rnr/store.py`; PostgreSQL = COPY into a temp table + `ON CONFLICT`, tested on a throwaway PostGIS); `probability_*` computed as area share.
 - Per-province run budget is estimated (not fixed) and a lock prevents two runs of the same engine/province/year.
 

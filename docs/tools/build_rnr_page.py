@@ -30,7 +30,7 @@ FLOW_A = FLOW_A.replace("const W=1850,H=3680,TX=70,R=6,CH=6.5;", "const W=1700,H
 FLOW_A = FLOW_A.replace("'Daily inference pipeline flowchart'", "'RNR pipeline flowchart'")
 FLOW_A = re.sub(r"\n  cluster\(-20,90,1800,570,[^\n]*\n  cluster\(-30,705,1800,2790,[^\n]*\n",
                 "\n  cluster(-20,90,1620,590,'Phase 0 — Guard และ plan');\n"
-                "  cluster(-30,705,1630,1190,'Phase 1 — Engine v2.3_local (ต่อจังหวัด-ปี)');\n"
+                "  cluster(-30,705,1630,1190,'Phase 1 — Engine v2.4_local (ต่อจังหวัด-ปี)');\n"
                 "  cluster(-30,1930,1630,980,'Phase 2 — Validate และ sync');\n", FLOW_A)
 assert "Phase 2 — Validate" in FLOW_A, "cluster lines not replaced"
 FLOW_B1 = between(SRC, "  // edges: [from,to,label,waypoints]", "// straight down", True)
@@ -57,7 +57,7 @@ assert "RNR" in DF_BLOCK
 
 # ---------------------------------------------------------------- our flow content
 NODES = r"""const SP=520,RT=1130,FR=1450;
-  node('TRIGGER','pill',SP,40,'ok',['Trigger · รันมือ (make run / run-all) หรือ Dagster ภายหลัง — ต่อจาก doae_preparation']);
+  node('TRIGGER','pill',SP,40,'ok',['Trigger · Dagster rnr_asset (doae_preparation → rnr → flood) หรือรันมือ (make run / delta)']);
   // Phase 0
   node('GUARD','dia',SP,180,'dec',['output root เป็นของ production / ของพี่?','(/fs2/geodata/rnr · 22_RNR_Pipeline/01_output)']);
   node('REFUSE','pill',RT,180,'rred',['ปฏิเสธ — PermissionError (ต้องใส่ --allow-prod-output)']);
@@ -66,9 +66,9 @@ NODES = r"""const SP=520,RT=1130,FR=1450;
   node('LOCKED','pill',RT,460,'skp',['ข้าม — มี process/เครื่องอื่นรันอยู่']);
   node('BUDGET','rect',SP,600,'dbs',['คำนวณงบเวลาต่อจังหวัด (ไม่ใช่ค่าคงที่)','โมเดลเวลา × จำนวนแถวรอบล่าสุด × safety × จำนวน jobs','เรียนรู้จาก logs/runtime_stats.jsonl · scale ไม่ต่ำกว่า 1']);
   // Phase 1
-  node('RUN','rect',SP,790,'ml',['รัน engine v2.3_local (subprocess · process group ของตัวเอง)','--province · --year · --out-root · --ndwi-root']);
+  node('RUN','rect',SP,790,'ml',['รัน engine v2.4_local (subprocess · process group ของตัวเอง)','--province · --year · --out-root · --ndwi-root']);
   node('WATCH','rect',RT,790,'amber',['ผู้เฝ้าเวลา: เกินงบ → ฆ่าทั้ง process group','retry 1 ครั้ง (งบ × 2) · ยังเกิน → failed (timeout)']);
-  node('FETCH','rect',SP,930,'dbs',['1. ดึง DOAE ผ่าน API 2 ครั้ง','geometry_type = parcel | buffer','buffer → ข้าวทั้งแปลง ไม่ตัดอะไร']);
+  node('FETCH','rect',SP,930,'dbs',['1. delta: เช็คทั้งจังหวัดด้วย fingerprint (พื้นที่ + จุดศูนย์กลางจากเซิร์ฟเวอร์)','ดึง geometry เฉพาะแปลงใหม่/เปลี่ยน (parcel | buffer) → แคชให้เอนจิน','buffer → ข้าวทั้งแปลง ไม่ตัดอะไร']);
   node('REGDB','cyl',RT,930,'dbs',['agriculturist_registration · API','base · อ่านอย่างเดียว']);
   node('WATER','rect',SP,1070,'dbs',['2. น้ำในแปลง parcel (water vector ∩ แปลง)','แยกเป็นบ่อ · น้ำ ≥ 15% หรือบ่อ ≥ 1 ไร่ → ตรวจ NDWI','น้ำ < 15% และบ่อ < 1 ไร่ → ตัดเลย']);
   node('NDWICHK','dia',SP,1220,'dec',['NDWI Feb median ≥ 0.2','ใน ≥ 2 จาก 3 ปี (2022–24)?']);
@@ -209,7 +209,7 @@ PANELS = '''<div class="main">
     <div class="top-bar">
       <span class="top-title">RNR Pipeline</span>
       <span class="top-sub">Phase 0: Guard + plan → Phase 1: Engine → Phase 2: Validate + sync</span>
-      <span class="badge">docker · Dagster later</span>
+      <span class="badge">docker · Dagster prod</span>
     </div>
     <div class="toolbar">
       <div class="legend" aria-label="Legend">

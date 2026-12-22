@@ -38,7 +38,7 @@ flowchart TB
         DRY -- "no (default)" --> DRYOUT
         DRY -- "yes" --> SYNC
     end
-    subgraph DB["DB: rice_insurance (existing table, no real write yet)"]
+    subgraph DB["DB: rice_insurance (existing table, written daily through common-db-service)"]
         direction LR
         RN[("rnr<br/>owner: flood-insurance-assessment<br/>key project_year + activity_id")]
     end
@@ -49,7 +49,7 @@ flowchart TB
     BC --> B4
     SKIP -. "exists: skip run" .-> VAL
     OUT --> VAL
-    SYNC -. "gated: not enabled" .-> RN
+    SYNC -. "daily delta (--apply + write gate)" .-> RN
     classDef up fill:#EEF3F8,stroke:#7B8CA3,color:#0B2540
     classDef ours fill:#E3F4EE,stroke:#12A67A,color:#0B2540
     classDef dbs fill:#E1F0FA,stroke:#007ABE,color:#0B2540

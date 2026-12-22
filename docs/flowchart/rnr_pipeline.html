@@ -246,7 +246,7 @@ table.t td{padding:9px 12px;border-bottom:1px solid #EEF3F8;color:var(--fg1);ver
   </div>
   <div class="sidebar-footer">
     <div class="pulse"></div>
-    <span class="footer-txt">rnr-pipeline · 2026-12-15</span>
+    <span class="footer-txt">rnr-pipeline · 2026-12-22</span>
   </div>
 </aside>
 
@@ -257,7 +257,7 @@ table.t td{padding:9px 12px;border-bottom:1px solid #EEF3F8;color:var(--fg1);ver
     <div class="top-bar">
       <span class="top-title">RNR Pipeline</span>
       <span class="top-sub">Phase 0: Guard + plan → Phase 1: Engine → Phase 2: Validate + sync</span>
-      <span class="badge">docker · Dagster later</span>
+      <span class="badge">docker · Dagster prod</span>
     </div>
     <div class="toolbar">
       <div class="legend" aria-label="Legend">
@@ -377,8 +377,9 @@ docker compose run --rm rnr delta --year 2026 --provinces "Ang Thong"
         <div class="card" style="--c:#12A67A"><h3><i></i>รันซ้ำได้</h3><p>skip-existing ทั้ง engine และ wrapper; cache ต่อ fid ใช้ต่อได้ถ้าพังกลางทาง</p></div>
         <div class="card" style="--c:#007ABE"><h3><i></i>รันเป็น host user</h3><p>compose ใช้ <code>user: UID:GID</code> ไฟล์ใน test-result/ เป็นของเรา ไม่ใช่ root</p></div>
       </div>
-      <h2 class="sec">จุดเสียบ Dagster (ภายหลัง)</h2>
-      <div class="card"><p><code>rnr_pipeline.pipeline.run_province_year(cfg, province, year, engine_url, apply_db, force, limit_grids)</code> คืน dict ที่ serialise เป็น JSON ได้ → ใช้เป็น output metadata ของ asset ได้ตรง ๆ · แนวทางเดียวกับ DOAE/drought: Dagster (72) → SSH → server 71 → <code>docker compose run --rm rnr all …</code> · exit code 0 = ผ่านทั้งหมด, 1 = มี failed · 1 partition = 1 จังหวัด-ปี · รายละเอียด <code>docs/dagster_plug.md</code></p></div>
+      <h2 class="sec">Dagster (ใช้งานแล้วบน prod)</h2>
+      <div class="card"><p>asset <code>rnr_asset</code> (กลุ่ม <code>rnr</code>) ใน <code>rice_insurance_job</code>: doae_preparation → <b>rnr</b> → flood_download · Dagster (72) → SSH → <code>scripts/rnr_delta_host.sh</code> (<code>docker run --network host</code> จำกัด CPU/RAM) → <code>rnr_pipeline.cli delta</code> ต่อปีที่เปิดอยู่ · ตั้งค่า: <code>RNR_SSH_SUFFIX</code> (95), <code>RNR_APPLY_DB</code> (1 = เขียน DB), <code>RNR_JOBS</code>, <code>RNR_HOST_ENV</code>, <code>RNR_FAIL_ON_ERROR</code>; ฝั่ง pipeline <code>.env</code>: <code>RNR_DB_ACCESS=service</code>, <code>RNR_ALLOW_DB_WRITE=1</code> · เอกสาร: <code>docs/RUNBOOK.md</code> (repo นี้) และ <code>docs/pipelines/rnr.md</code> (orchestrator)</p></div>
+    </div>
     </div></div>
   </div>
 
@@ -387,7 +388,7 @@ docker compose run --rm rnr delta --year 2026 --provinces "Ang Thong"
     <div class="top-bar">
       <span class="top-title">Engine versions</span>
       <span class="top-sub">engine = สคริปต์ของพี่ angkanap · เราครอบด้วย wrapper · manifest + sha256</span>
-      <span class="badge">active · v2.3_local</span>
+      <span class="badge">active · v2.4_local</span>
     </div>
     <div class="scroll-pad"><div class="page">
       <div class="callout ok">รายละเอียดเต็ม: <code>docs/ENGINE_VERSIONS.md</code> · manifest: <code>scripts/engines/VERSIONS.yaml</code> · <code>make engines</code> ตรวจว่าสำเนายังตรงต้นฉบับทุกไบต์</div>
@@ -395,7 +396,9 @@ docker compose run --rm rnr delta --year 2026 --provinces "Ang Thong"
         <tr><td><b>v2.0</b></td><td><code>rnr_processing_apibuffer_water15pct_pond1rai_ndwiFebMedian3y_building_canopy_droplines.py</code> (+ pw, rnr_processing, circle)</td><td>2026-12-04</td><td><span class="st wip">OWNER LATEST</span> สำเนาตรงต้นฉบับ — มี 2 จุดที่ทำให้ 77 จังหวัดไม่ผ่าน</td></tr>
         <tr><td><b>v2.1_local</b></td><td>v2.0 + แพตช์ 1 จุด: <code>safe_difference()</code> กัน TopologyException ต่อแปลง (Phichit ล้มใน v2.0) — <b>ของเรา ไม่ใช่ของพี่</b></td><td>2026-12-08</td><td><span class="st wip">LOCAL PATCH</span></td></tr>
         <tr><td><b>v2.2_local</b></td><td>v2.1_local + rice difference ลบทีละชิ้นส่วนของ mask (Amnat Charoen ค้างใน v2.0; Phetchabun ขั้นนี้ 36→7 วินาที) — ลอจิกเดียวกัน ผลเท่ากัน</td><td>2026-12-08</td><td><span class="st wip">LOCAL PATCH</span></td></tr>
-        <tr><td><b>v2.3_local</b></td><td>v2.2_local + <code>--only-ids</code>: รันเฉพาะ id ที่ระบุ (ใช้กับ <code>delta</code>) และรองรับรอบที่ไม่มี parcel เลย — ลอจิกการตัดเหมือนเดิม; diff ใน <code>scripts/engines/v2.3_local_delta_ids/PATCH_*.diff</code></td><td>2026-12-15</td><td><span class="st ok">ACTIVE</span></td></tr>
+        <tr><td><b>v2.3_local</b></td><td>v2.2_local + <code>--only-ids</code>: รันเฉพาะ id ที่ระบุ (ใช้กับ <code>delta</code>) และรองรับรอบที่ไม่มี parcel เลย — ลอจิกการตัดเหมือนเดิม; diff ใน <code>scripts/engines/v2.3_local_delta_ids/PATCH_*.diff</code></td><td>2026-12-15</td><td><span class="st wip">LOCAL PATCH</span></td></tr>
+        <tr><td><b>v2.4_local</b></td><td>v2.3_local + <code>repair_invalid()</code>: ก่อนเขียนไฟล์ ซ่อมเฉพาะ geometry ที่ไม่ valid ด้วย <code>make_valid</code> (common-db-service ปฏิเสธ geometry ไม่ valid ทั้งชุดด้วย 422; พบที่ Phichit แปลง 267890730) และบันทึกรายชื่อใน summary — <code>version_tag</code> เดิม จึงไม่ต้องรันใหม่ทั้งประเทศ</td><td>2026-12-15</td><td><span class="st ok">ACTIVE · ใช้บน Dagster prod</span></td></tr>
+        <tr><td><b>v2.5_local</b></td><td>v2.4_local + <code>rice_frame()</code>: แก้บั๊กที่รอบ delta พัง (<code>KeyError activity_id, geometry</code>) เมื่อทุกแปลง parcel ของรอบนั้นถูกมาสก์ครอบทั้งแปลง (ชุดผลข้าวว่าง) พบที่ Surat Thani แปลง 269191181 เมื่อ 2026-12-18; ทดสอบกับแปลงจริงแล้ว (v2.4 พัง v2.5 ผ่าน) — branch <code>fix/empty-rice-frame</code></td><td>2026-12-21</td><td><span class="st wip">READY · ยังไม่ deploy</span></td></tr>
         <tr><td><b>v1.0</b></td><td><code>rnr_processing.py</code></td><td>2026-11-11</td><td><span class="st wip">BASELINE</span> ผลใน /fs2/geodata/rnr น่าจะมาจากวิธีนี้ (ยังไม่ยืนยัน)</td></tr>
       </table>
       <h2 class="sec">v1.0 → v2.0</h2>
@@ -412,19 +415,19 @@ docker compose run --rm rnr delta --year 2026 --provinces "Ang Thong"
       <h2 class="sec">ข้อมูลชุดไหนมาจากเวอร์ชันไหน</h2>
       <table class="t"><tr><th>ข้อมูล</th><th>เวอร์ชัน</th><th>หลักฐาน / ข้อจำกัด</th></tr>
         <tr><td><code>/fs2/geodata/rnr/2025</code> — 77 ไฟล์, 9,647,123 แปลง (ลงวันที่ 2026-05-15)</td><td><b>ลอจิก v1.0</b></td><td>รัน v1.0 ซ้ำเทียบ 3 จังหวัดเล็ก (Ranong, Samut Songkhram, Phuket): พื้นที่เท่ากันทุกแปลง, geometry เหมือนเป๊ะ 288/289 · ยังไม่ได้เทียบจังหวัดใหญ่</td></tr>
-        <tr><td><code>rice_insurance.rnr</code> ปี 2025</td><td>น่าจะเป็นชุดข้างบน</td><td>จำนวนแถวตรงกัน (9,647,123) · ไม่ได้ query DB เอง</td></tr>
-        <tr><td><code>rice_insurance.rnr</code> ปี 2026</td><td>ไม่ทราบ</td><td>ไม่ได้ query DB</td></tr>
+        <tr><td><code>rice_insurance.rnr</code> ปี 2025</td><td>น่าจะเป็นชุดข้างบน</td><td>จำนวนแถวตรงกัน (9,647,123) · นับผ่าน service 21 ธ.ค. = 9,647,123 (ไม่ถูกแตะ)</td></tr>
+        <tr><td><code>rice_insurance.rnr</code> ปี 2026</td><td><b>v2.2 → v2.4 (ของเรา)</b></td><td>โหลดแรกจาก v2.2 (8–9 ธ.ค.) แล้ว delta v2.3/v2.4 แทนที่เฉพาะแปลงที่เปลี่ยน · 8,916,984 แถว (นับผ่าน service 21 ธ.ค.)</td></tr>
         <tr><td><code>/fs2/geodata/rnr/2026</code> — 77 ไฟล์, 8,802,363 แปลง (11-10…12)</td><td>ยุคเดียวกับ v1.0</td><td>ไม่ได้ยืนยันด้วยการรันซ้ำ</td></tr>
         <tr><td>01_output ของพี่ (Ang Thong, Suphan Buri ฯลฯ)</td><td>v2.0</td><td>รันซ้ำใน docker เรา (Ang Thong 2025): พื้นที่ต่างสูงสุด 0.023 ไร่/แปลง → ได้ผลเท่าของพี่</td></tr>
-        <tr><td><code>test-result/&lt;VERSION&gt;/2026</code> (77 จังหวัด)</td><td><b>v2.2_local</b></td><td>รันเริ่ม 2026-12-08 17:12</td></tr>
+        <tr><td><code>test-result/&lt;VERSION&gt;/2026</code> (77 จังหวัด)</td><td><b>v2.2_local → v2.4_local</b></td><td>รันแรก 2026-12-08 17:12 (v2.2) แล้ว delta รายวันแทนที่เฉพาะแปลงที่เปลี่ยน (ปัจจุบัน v2.4)</td></tr>
         <tr><td><code>test-result/_baseline_v2.0_partial/</code> (24 ไฟล์)</td><td>v2.0 (Phichit = v2.1)</td><td>หลักเทียบความเท่ากัน</td></tr>
       </table>
       <div class="callout"><b>ผลต่างที่วัด (Ang Thong 2025, 48,947 แปลง):</b> rice 348,361 → 354,154 ไร่ (+5,793), non-rice 8,875 → 3,081 ไร่ (−65%) · ปีที่ใช้ v2.0 เทียบข้ามปีกับ 2025 ตรง ๆ ไม่ได้จนกว่าจะรัน 2025 ใหม่</div>
       <h2 class="sec">การตัดสินใจ 2026-12-08</h2>
       <div class="cards">
-        <div class="card" style="--c:#12A67A"><h3><i></i>2026 ใช้ v2.0 ก่อน</h3><p>2025 ไม่ rerun ตอนนี้ — เวลาเหลือค่อยรันชุดเก่าใหม่ด้วย v2.0</p></div>
+        <div class="card" style="--c:#12A67A"><h3><i></i>2026 ใช้ v2.x ของเรา</h3><p>ลอจิกเดียวกับ v2.0 ของพี่ ตอนนี้ v2.4_local บน Dagster prod · 2025 ไม่ rerun</p></div>
         <div class="card" style="--c:#007ABE"><h3><i></i>วิธีรันตัดสินเอง</h3><p>เลือกตามที่เร็วและเหมาะกับ v2.0 โดยอิง v2.0 เท่านั้น ไม่ต้องถามพี่</p></div>
-        <div class="card" style="--c:#7C6CF0"><h3><i></i>ปรับของพี่ได้</h3><p>ทำเป็นเวอร์ชันใหม่ระบุ diff — ใช้จริงแล้ว 2 จุด (v2.1_local, v2.2_local) หลัง 77 จังหวัดชน 2 ปัญหา; v2.0 ยังเป็นสำเนาตรงต้นฉบับ</p></div>
+        <div class="card" style="--c:#7C6CF0"><h3><i></i>ปรับของพี่ได้</h3><p>ทำเป็นเวอร์ชันใหม่ระบุ diff — ใช้จริงแล้ว 4 จุด (v2.1–v2.4) + v2.5 รอ deploy; v2.0 ยังเป็นสำเนาตรงต้นฉบับ</p></div>
       </div>
       <h2 class="sec">รับเวอร์ชันใหม่จากพี่</h2>
       <div class="cards">
@@ -441,46 +444,52 @@ docker compose run --rm rnr delta --year 2026 --provinces "Ang Thong"
     <div class="top-bar">
       <span class="top-title">Status &amp; Open items</span>
       <span class="top-sub">สิ่งที่ตรวจแล้ว vs ที่ยังไม่ได้ทำ</span>
-      <span class="badge">2026-12-09</span>
+      <span class="badge">2026-12-22</span>
     </div>
     <div class="scroll-pad"><div class="page">
-      <h2 class="sec" style="margin-top:0">รันจริง 2026 ครบ 77 จังหวัด — engine v2.2_local (docker, 2026-12-08/09)</h2>
+      <h2 class="sec" style="margin-top:0">ใช้งานจริงบน Dagster prod — engine v2.4_local (ผลถึง 21 ธ.ค.)</h2>
       <div class="kpis">
-        <div class="kpi"><b>77 / 77</b><span>จังหวัด validate ผ่าน</span></div>
-        <div class="kpi"><b>8.86M</b><span>แปลง</span></div>
-        <div class="kpi"><b>72.26M</b><span>rice rai</span></div>
-        <div class="kpi"><b>1.18M</b><span>non-rice rai (≈1.6%)</span></div>
-        <div class="kpi"><b>~3 h</b><span>--jobs 4 (+ Chiang Mai เดี่ยว 13 นาที)</span></div>
+        <div class="kpi"><b>77 / 77</b><span>จังหวัดต่อรอบ</span></div>
+        <div class="kpi"><b>8.92M</b><span>แถวใน rnr ปี 2026 (21 ธ.ค.)</span></div>
+        <div class="kpi"><b>3</b><span>รอบบน prod (17 / 18 / 19 ธ.ค.)</span></div>
+        <div class="kpi"><b>~17 นาที</b><span>รอบที่มีแปลงใหม่/เปลี่ยน ~13,000 แปลง</span></div>
+        <div class="kpi"><b>~3 นาที</b><span>รอบที่ไม่มีอะไรเปลี่ยน (fingerprint)</span></div>
       </div>
-      <div class="callout ok">ผลอยู่ใน <code>test-result/&lt;VERSION&gt;/2026/</code> · geometry ไม่ valid 1 แปลง (Phichit) · ผล v2.0 บางส่วนเก็บเป็น baseline · <b>ไม่ได้เขียน DB จริง ไม่ได้แตะ /fs2/geodata/rnr</b> · v2.0 ล้ม 2 จุด (Phichit TopologyException, Amnat Charoen ค้างที่ rice difference) → v2.1_local/v2.2_local</div>
+      <div class="callout ok">Dagster prod (172.23.68.72): <code>rnr_asset</code> อยู่ระหว่าง doae_preparation และ flood_download, ล้มแล้วไม่หยุด chain (ขึ้น <code>ok=False</code> + check <code>delta_run_ok</code> แดง) · รันผ่านเครื่อง 95 (<code>scripts/rnr_delta_host.sh</code>, docker host network) · เขียน <code>rnr</code> ผ่าน common-db-service (upsert, ไม่ลบแถว) · metadata บอก version, commit, host, inputs, จำนวน และ manifest ต่อรอบอยู่ที่ <code>_state/&lt;ปี&gt;/manifests/</code> · รันเต็มครั้งแรกปี 2026 (v2.2, 8–9 ธ.ค.): 8.86M แปลง ผล rice ลดลงเหลือ 56M ไร่ หลัง buffer ใน registry ถูกปรับขนาดเมื่อ 12-12 (ตั้งใจ)</div>
       <h2 class="sec">ตรวจแล้ว / ยังไม่ได้ทำ</h2>
       <table class="t"><tr><th>รายการ</th><th>สถานะ</th><th>หลักฐาน / หมายเหตุ</th></tr>
         <tr><td>Engine ก๊อปจากต้นฉบับ ไม่แก้</td><td><span class="st ok">OK</span></td><td><code>cmp</code> ตรงทุกไบต์; ต้นฉบับไม่ถูกแตะ</td></tr>
-        <tr><td>Unit tests (38)</td><td><span class="st ok">OK</span></td><td>รวม schema ของ output จริงอ่านอย่างเดียว</td></tr>
+        <tr><td>Unit tests (75 ใน pipeline · 255 ใน orchestrator ซึ่งมีของ RNR ~50)</td><td><span class="st ok">OK</span></td><td>รวม schema ของ output จริงอ่านอย่างเดียว</td></tr>
         <tr><td>รัน engine v2.0 ผ่าน docker ทั้งจังหวัด (Ang Thong 2026)</td><td><span class="st ok">OK</span></td><td>51 วินาที, ผลต่างพื้นที่ 0.00 ไร่</td></tr>
         <tr><td>Engine versions + manifest (sha256)</td><td><span class="st ok">OK</span></td><td><code>make engines</code>, doc <code>ENGINE_VERSIONS.md</code></td></tr>
         <tr><td>Prod-output guard (/fs2/geodata/rnr)</td><td><span class="st ok">OK</span></td><td>ปฏิเสธจริง</td></tr>
         <tr><td>sync → ตาราง <code>rnr</code> เดิม (upsert, probability = area share, geometry ว่าง → NULL)</td><td><span class="st ok">OK (SQLite)</span></td><td>idempotent, ปีอื่นไม่ถูกแตะ, update ค่าที่เปลี่ยน</td></tr>
         <tr><td>Write gate (<code>RNR_ALLOW_DB_WRITE</code>)</td><td><span class="st ok">OK</span></td><td>Postgres ถูกปฏิเสธ default</td></tr>
         <tr><td>sync เข้า PostGIS ทิ้งได้ (COPY + upsert)</td><td><span class="st ok">OK</span></td><td>Ubon 565k แถว 62 วินาที, ตรวจความถูกต้องผ่าน, เจอ+แก้บั๊ก EWKB</td></tr>
-        <tr><td>เขียนลง <b>DB จริง</b> (rice_insurance.rnr)</td><td><span class="st no">NOT ENABLED</span></td><td>ตั้งใจ — ตารางปี 2026 ยังว่าง; ปี 2025 probability เป็น NULL → ต้องตัดสินใจก่อน</td></tr>
-        <tr><td>ความเร็วเขียน 9.6M แถว/ปี</td><td><span class="st wip">UNMEASURED</span></td><td>ตอนนี้ executemany; ของพี่ thanakit ใช้ COPY ~14.7k แถว/วินาที</td></tr>
+        <tr><td>เขียนลง <b>DB จริง</b> (rice_insurance.rnr)</td><td><span class="st ok">OK (prod)</span></td><td>ผ่าน common-db-service; ปี 2026 = 8,916,984 แถว (21 ธ.ค.) ตรงผลรวมทุกรอบ, ปี 2025 ไม่ถูกแตะ; สุ่มอ่านกลับ 2,488 แถวตรงไฟล์; ค้างส่ง 0; ถอนผ่าน service ไม่ได้ (ไม่มี verb ลบ)</td></tr>
+        <tr><td>ความเร็วเขียน 8.9M แถว/ปี</td><td><span class="st ok">MEASURED</span></td><td>ผ่าน service ~3,500 แถว/วินาที (โหลดแรก 37 นาที); รายวันเขียนเฉพาะแปลงใหม่/เปลี่ยน</td></tr>
         <tr><td>กฎ delta (id ใหม่ / ขอบเปลี่ยน / หลุดจาก registry) + state + ledger</td><td><span class="st ok">OK</span></td><td>ผล merge เท่ารันเต็ม (Phuket, Ranong, Samut Songkhram); เช็ค id ทั้ง 77 จังหวัด: 8.89M แปลง · ใหม่ 47,556 · ขอบเปลี่ยน 5.40M (61%) · หลุด 20,789</td></tr>
         <tr><td>ส่งเข้า DB แบบ delta (upsert เฉพาะ id ที่ประมวลผล; ไม่ลบแถวใน rnr — flood กรองตาม registry เอง; ค้างส่ง → <code>.dbpending.json</code>)</td><td><span class="st ok">OK (PostGIS ทิ้งได้)</span></td><td>ทดสอบแล้ว: gate บล็อกจริง, รันซ้ำไม่เขียนซ้ำ, ส่งที่ค้างรอบถัดไป</td></tr>
-        <tr><td>เขียนผ่าน common-db-service (<code>--db-access service</code>, put 50,000 แถว/ครั้ง เหมือน flood และ drought)</td><td><span class="st wip">TESTED WITH FAKE CLIENT</span></td><td>ยังไม่ได้ยิง service จริง</td></tr>
-        <tr><td>Dagster <code>rnr_asset</code> (doae → rnr → flood; ล้มแล้วไม่หยุด chain)</td><td><span class="st ok">OK (dev 95)</span></td><td>branch <code>Feature/RNR</code>; ทดสอบ end-to-end ผ่าน SSH → host script → docker (plan-only); ไม่แตะ 71</td></tr>
+        <tr><td>เขียนผ่าน common-db-service (<code>--db-access service</code>, batch 1,000 แถว เหมือน flood และ drought)</td><td><span class="st ok">OK (prod)</span></td><td>ใช้จริงทุกรอบ; ถ้า geometry ไม่ valid service ปฏิเสธทั้งชุด (422) → v2.4 ซ่อมก่อนเขียน</td></tr>
+        <tr><td>Dagster <code>rnr_asset</code> (doae → rnr → flood; ล้มแล้วไม่หยุด chain)</td><td><span class="st ok">OK (prod)</span></td><td>อยู่บน <code>main</code> (PR #122) และรันบน Dagster prod 17/18/19 ธ.ค.; chain เต็ม 19 ธ.ค. สำเร็จทุกขั้น (~46 นาที, rnr 17 นาที)</td></tr>
+        <tr><td>รอบ prod 18 ธ.ค.: ขั้น RNR ล้มที่ Surat Thani (บั๊ก v2.4: ทุก parcel ของรอบถูกมาสก์ครอบ → ชุดผลข้าวว่าง)</td><td><span class="st wip">FIX READY</span></td><td>v2.5_local แก้แล้ว ทดสอบกับแปลงจริง (v2.4 พัง v2.5 ผ่าน); branch <code>fix/empty-rice-frame</code> รอ merge + deploy; แปลงนั้นผ่านเองรอบ 19 ธ.ค.</td></tr>
+        <tr><td>Dagster อ่านสรุปของ <code>delta</code> เมื่อบางจังหวัดล้ม (exit 1)</td><td><span class="st no">NOT DONE</span></td><td>ตอนนี้ทิ้งสรุปทั้งรอบ (metadata ว่าง ok=False) ทั้งที่จังหวัดอื่นสำเร็จและเขียน DB แล้ว</td></tr>
+        <tr><td><code>doae_fetch_asset</code> ล้ม 20 ธ.ค. 15:00 และ 21 ธ.ค. 10:57</td><td><span class="st wip">UPSTREAM</span></td><td>OpenVPN ไม่ขึ้น (tun interface did not come up) ไม่ใช่ RNR; RNR ไม่ได้รันตั้งแต่ 19 ธ.ค.</td></tr>
+        <tr><td>flood assessment ใช้ geometry จาก <code>rnr</code>; drought อ่าน geometry จาก <code>rnr</code> ตาม activity_id</td><td><span class="st wip">LATER</span></td><td>flood: พี่ Thanakit · drought: ต่อหลัง flood assessment (merge เข้า dev แล้ว ยังไม่เข้า main) · มี 840 แถวที่ geometry ข้าวเป็น NULL ต้องข้าม</td></tr>
+        <tr><td>ตรวจเต็ม <code>delta --registry geometry</code> เป็นรอบสัปดาห์ + สำรอง <code>test-result/_state</code></td><td><span class="st no">NOT SET</span></td><td>state หายหรือเสีย → รอบแรกเป็นรอบเต็ม ~1 ชั่วโมง (ถูกต้องแต่ช้า)</td></tr>
         <tr><td>Lock กันรันซ้อน + งบเวลาอัตโนมัติ + รันหลายจังหวัดพร้อมกัน</td><td><span class="st ok">OK</span></td><td>ใช้จริงในรัน 77 จังหวัด; งบเวลาต้องแก้หลัง Chiang Mai (แก้แล้ว)</td></tr>
         <tr><td>อ่าน <code>rnr_processing_circle.py</code> ทั้งไฟล์</td><td><span class="st wip">NOT READ</span></td><td>v2.0 import เป็น helper เท่านั้น (parser + repair)</td></tr>
-        <tr><td>วิธีที่ใช้กับ production 2026 (v1.0 / v2.0)</td><td><span class="st wip">UNDECIDED</span></td><td>รอพี่เจ้าของ; 2025 ไม่ rerun</td></tr>
-        <tr><td>รัน 77 จังหวัด (v2.2_local)</td><td><span class="st ok">OK</span></td><td>ครบ 77, validate ผ่าน, 8.86M แปลง</td></tr>
+        <tr><td>วิธีที่ใช้กับ production 2026</td><td><span class="st ok">DECIDED</span></td><td>ลอจิก v2.0 ของพี่ในเวอร์ชันของเรา (v2.4_local บน prod); 2025 ไม่ rerun</td></tr>
+        <tr><td>รัน 77 จังหวัดครั้งแรก (v2.2_local, 8–9 ธ.ค.)</td><td><span class="st ok">OK</span></td><td>ครบ 77, validate ผ่าน, 8.86M แปลง</td></tr>
       </table>
       <h2 class="sec">คำถามที่ยังเปิดอยู่</h2>
       <div class="cards">
-        <div class="card" style="--c:#E0A200"><h3><i></i>ใครนำเข้า production</h3><p>ใช้ <code>scripts/import_rnr.py</code> ของ flood pipeline (อ่านจาก /fs2/geodata/rnr) หรือเขียนเอง — ยังไม่ได้ถามพี่ thanakit</p></div>
-        <div class="card" style="--c:#E0A200"><h3><i></i>ช่องทางเขียน</h3><p>COPY + temp table (เร็ว) / API <code>PUT rnr</code> (~8k แถว/วินาที) / executemany (ตอนนี้)</p></div>
-        <div class="card" style="--c:#E0A200"><h3><i></i>วิธีของ production 2026</h3><p>v1.0 หรือ v2.0 — และ flood pipeline มี <code>rnr/generation.py</code> ของตัวเอง; ตารางเดียวกันจะปนสองวิธีตามปี</p></div>
-        <div class="card" style="--c:#E0A200"><h3><i></i>schedule</h3><p>ลำดับต่อจาก DOAE daily fetch (RNR ดึง DOAE จาก API เอง ไม่ผ่าน PostGIS)</p></div>
+        <div class="card" style="--c:#E0A200"><h3><i></i>deploy v2.5_local</h3><p>แก้บั๊กรอบ delta แล้ว รอสั่ง merge เข้า <code>main</code> และ pull repo บน NFS (มีผลรอบรันถัดไปทันที)</p></div>
+        <div class="card" style="--c:#E0A200"><h3><i></i>probability_*</h3><p>ตอนนี้เป็นสัดส่วนพื้นที่ rice/non-rice — ยืนยันกับพี่ Thanakit ว่าจะเป็น NULL หรือสัดส่วน (ยังไม่มีใครใช้)</p></div>
+        <div class="card" style="--c:#E0A200"><h3><i></i>แจ้งเตือนเมื่อ RNR ล้ม</h3><p>ล้มแบบ soft จึงไม่มีอีเมล run ล้ม — ต้องมีคนดู check <code>delta_run_ok</code> หรือเพิ่มการแจ้งเตือน</p></div>
+        <div class="card" style="--c:#E0A200"><h3><i></i>รันบนเครื่อง 95</h3><p>Dagster prod สั่ง RNR ไปรันที่เครื่อง 95 (ตั้งใจ) — ถ้า 95 ปิดหรือ docker ล่ม RNR ล้มแบบ soft และ rnr ไม่อัปเดต</p></div>
       </div>
+    </div>
     </div></div>
   </div>
 
@@ -571,7 +580,7 @@ function renderErAll(){
 
 // ── DATA FLOW: mermaid, one group per area like the DOAE data flow ──
 // DATAFLOW_MMD = data_flow_pipeline.mmd (detailed); DFV_MMD = data_flow.mmd (short, for the vendor): same groups and links, the DOAE groups copied unchanged from the DOAE data_flow.mmd (2026-12-10)
-const DATAFLOW_MMD="%%{init: {'theme':'neutral'}}%%\n%% Data flow, detailed (version 2026-12-14): Registration and Flood are copied unchanged from the DOAE data flow (2026-12-10), plus RNR and drought (ours).\n%% Same groups and same links as data_flow.mmd (the short version for the vendor); this one only adds detail. One grey look, no colours.\nflowchart LR\n\n    subgraph R[\"Registration\"]\n        direction LR\n        SRC1[[\"Rice plot registration data<br/>(received daily)\"]]\n        REG[(\"agriculturist_registration<br/>1 row = 1 plot\")]\n        FI[(\"farmer_info<br/>1 row = 1 plot\")]\n        PSH[(\"public_status_history<br/>first value and each change<br/>of public_status\")]\n        SRC1 --> REG\n        REG -. \"year_ad + activity_id\" .- FI\n        REG -. \"year_ad + activity_id\" .- PSH\n    end\n\n    subgraph RN[\"RNR\"]\n        direction LR\n        P0[\"Phase 0: guard + plan<br/>not the production output,<br/>skip / lock / run budget\"]\n        IN[[\"Inputs read-only:<br/>water vector, NDWI Feb median 2022-24,<br/>building + canopy vectors (per EASE grid)\"]]\n        ENG[\"Phase 1: engine v2.3_local<br/>parcel: cut permanent water, building, canopy<br/>buffer: the whole parcel is rice\"]\n        OUT[(\"geoparquet per province-year<br/>test-result/VERSION/year/\")]\n        VAL[\"Phase 2: validate<br/>schema, unique id, areas, geometry\"]\n        RT[(\"rnr<br/>1 row = 1 plot-season<br/>existing table; real write not enabled\")]\n        P0 --> ENG --> OUT --> VAL\n        IN --> ENG\n        VAL -. \"sync (gated, dry-run default)\" .-> RT\n    end\n\n    subgraph F[\"Flood\"]\n        direction LR\n        SRC2[[\"GISTDA<br/>satellite flood extents\"]]\n        FG[(\"flood_gistda\")]\n        FSYS[\"Flood assessment\"]\n        OBS[(\"flood_observations<br/>1 row = 1 plot x 1 flood date\")]\n        EVT[(\"flood_events<br/>1 row = 1 round that<br/>meets the criteria\")]\n        SUM[(\"flood_summary<br/>1 row = 1 plot<br/>damaged / flooded / no_observation\")]\n        SRC2 --> FG --> FSYS --> OBS --> EVT --> SUM\n    end\n\n    subgraph D[\"Drought\"]\n        direction LR\n        S2[[\"Sentinel-2 imagery\"]]\n        SM[[\"Spire soil moisture\"]]\n        DP[(\"drought_plots<br/>1 row = 1 plot we analyse\")]\n        EXT[\"Extract satellite series<br/>vegetation index + soil moisture\"]\n        PRED[\"Predict drought probability<br/>at plant age 20, 30, 60 ... 180 days\"]\n        DF[(\"drought_feature<br/>probability at each plant age\")]\n        DEC[\"Decide status\"]\n        DS[(\"drought_summary<br/>1 row = 1 plot still assessed<br/>monitoring / drought /<br/>need_to_confirm / non_drought\")]\n        DP --> EXT --> PRED --> DF --> DEC --> DS\n        S2 --> EXT\n        SM --> EXT\n    end\n\n    REG -- \"plots and dates\" --> FSYS\n    REG -- \"plots (read via API)\" --> P0\n    RT -. \"used in flood<br/>(legacy batch today)\" .-> FSYS\n    REG -- \"plots and dates\" --> DP\n    SUM -- \"damaged = leaves<br/>(unless already drought<br/>or non_drought)\" --> DP\n\n    classDef grey fill:#EEF3F8,stroke:#7B8CA3,color:#0B2540\n    class SRC1,SRC2,REG,FI,PSH,FG,FSYS,OBS,EVT,SUM,P0,IN,ENG,OUT,VAL,RT,S2,SM,DP,EXT,PRED,DF,DEC,DS grey\n    style R fill:#F7F9FB,stroke:#7B8CA3\n    style F fill:#F7F9FB,stroke:#7B8CA3\n    style RN fill:#F7F9FB,stroke:#7B8CA3\n    style D fill:#F7F9FB,stroke:#7B8CA3\n";
+const DATAFLOW_MMD="%%{init: {'theme':'neutral'}}%%\n%% Data flow, detailed (version 2026-12-14): Registration and Flood are copied unchanged from the DOAE data flow (2026-12-10), plus RNR and drought (ours).\n%% Same groups and same links as data_flow.mmd (the short version for the vendor); this one only adds detail. One grey look, no colours.\nflowchart LR\n\n    subgraph R[\"Registration\"]\n        direction LR\n        SRC1[[\"Rice plot registration data<br/>(received daily)\"]]\n        REG[(\"agriculturist_registration<br/>1 row = 1 plot\")]\n        FI[(\"farmer_info<br/>1 row = 1 plot\")]\n        PSH[(\"public_status_history<br/>first value and each change<br/>of public_status\")]\n        SRC1 --> REG\n        REG -. \"year_ad + activity_id\" .- FI\n        REG -. \"year_ad + activity_id\" .- PSH\n    end\n\n    subgraph RN[\"RNR\"]\n        direction LR\n        P0[\"Phase 0: guard + plan<br/>not the production output,<br/>skip / lock / run budget\"]\n        IN[[\"Inputs read-only:<br/>water vector, NDWI Feb median 2022-24,<br/>building + canopy vectors (per EASE grid)\"]]\n        ENG[\"Phase 1: engine v2.4_local<br/>parcel: cut permanent water, building, canopy<br/>buffer: the whole parcel is rice\"]\n        OUT[(\"geoparquet per province-year<br/>test-result/VERSION/year/\")]\n        VAL[\"Phase 2: validate<br/>schema, unique id, areas, geometry\"]\n        RT[(\"rnr<br/>1 row = 1 plot-season<br/>existing table; filled daily through common-db-service\")]\n        P0 --> ENG --> OUT --> VAL\n        IN --> ENG\n        VAL -. \"sync (common-db-service, daily delta)\" .-> RT\n    end\n\n    subgraph F[\"Flood\"]\n        direction LR\n        SRC2[[\"GISTDA<br/>satellite flood extents\"]]\n        FG[(\"flood_gistda\")]\n        FSYS[\"Flood assessment\"]\n        OBS[(\"flood_observations<br/>1 row = 1 plot x 1 flood date\")]\n        EVT[(\"flood_events<br/>1 row = 1 round that<br/>meets the criteria\")]\n        SUM[(\"flood_summary<br/>1 row = 1 plot<br/>damaged / flooded / no_observation\")]\n        SRC2 --> FG --> FSYS --> OBS --> EVT --> SUM\n    end\n\n    subgraph D[\"Drought\"]\n        direction LR\n        S2[[\"Sentinel-2 imagery\"]]\n        SM[[\"Spire soil moisture\"]]\n        DP[(\"drought_plots<br/>1 row = 1 plot we analyse\")]\n        EXT[\"Extract satellite series<br/>vegetation index + soil moisture\"]\n        PRED[\"Predict drought probability<br/>at plant age 20, 30, 60 ... 180 days\"]\n        DF[(\"drought_feature<br/>probability at each plant age\")]\n        DEC[\"Decide status\"]\n        DS[(\"drought_summary<br/>1 row = 1 plot still assessed<br/>monitoring / drought /<br/>need_to_confirm / non_drought\")]\n        DP --> EXT --> PRED --> DF --> DEC --> DS\n        S2 --> EXT\n        SM --> EXT\n    end\n\n    REG -- \"plots and dates\" --> FSYS\n    REG -- \"plots (read via API)\" --> P0\n    RT -. \"used in flood<br/>(legacy batch today)\" .-> FSYS\n    REG -- \"plots and dates\" --> DP\n    SUM -- \"damaged = leaves<br/>(unless already drought<br/>or non_drought)\" --> DP\n\n    classDef grey fill:#EEF3F8,stroke:#7B8CA3,color:#0B2540\n    class SRC1,SRC2,REG,FI,PSH,FG,FSYS,OBS,EVT,SUM,P0,IN,ENG,OUT,VAL,RT,S2,SM,DP,EXT,PRED,DF,DEC,DS grey\n    style R fill:#F7F9FB,stroke:#7B8CA3\n    style F fill:#F7F9FB,stroke:#7B8CA3\n    style RN fill:#F7F9FB,stroke:#7B8CA3\n    style D fill:#F7F9FB,stroke:#7B8CA3\n";
 const DFV_MMD="%%{init: {'theme':'neutral'}}%%\n%% Data flow, short (version 2026-12-14), for the vendor: Registration, Flood and Drought are the DOAE data flow (2026-12-10) unchanged, plus RNR (ours).\n%% Same groups and same links as data_flow_pipeline.mmd (the detailed version). One grey look, no colours.\nflowchart LR\n\n    subgraph R[\"Registration\"]\n        direction LR\n        SRC1[[\"Rice plot registration data<br/>(received daily)\"]]\n        REG[(\"agriculturist_registration<br/>1 row = 1 plot\")]\n        FI[(\"farmer_info<br/>1 row = 1 plot\")]\n        PSH[(\"public_status_history<br/>first value and each change<br/>of public_status\")]\n        SRC1 --> REG\n        REG -. \"year_ad + activity_id\" .- FI\n        REG -. \"year_ad + activity_id\" .- PSH\n    end\n\n    subgraph RN[\"RNR\"]\n        direction LR\n        RP[\"Processing system<br/>per-plot rice / non-rice split\"]\n        RT[(\"rnr<br/>1 row = 1 plot result<br/>rice and non-rice area + shape\")]\n        RP --> RT\n    end\n\n    subgraph F[\"Flood\"]\n        direction LR\n        SRC2[[\"GISTDA<br/>satellite flood extents\"]]\n        FG[(\"flood_gistda\")]\n        FSYS[\"Flood assessment\"]\n        OBS[(\"flood_observations<br/>1 row = 1 plot x 1 flood date\")]\n        EVT[(\"flood_events<br/>1 row = 1 round that<br/>meets the criteria\")]\n        SUM[(\"flood_summary<br/>1 row = 1 plot<br/>damaged / flooded / no_observation\")]\n        SRC2 --> FG --> FSYS --> OBS --> EVT --> SUM\n    end\n\n    subgraph D[\"Drought\"]\n        direction LR\n        DP[(\"drought_plots<br/>1 row = 1 plot\")]\n        DSYS[\"Drought model\"]\n        DS[(\"drought_summary<br/>1 row = 1 plot still assessed<br/>monitoring / drought /<br/>need_to_confirm / non_drought\")]\n        DP --> DSYS --> DS\n    end\n\n    REG -- \"plots and dates\" --> FSYS\n    REG -- \"plots\" --> RP\n    RT -. \"used in flood<br/>(legacy batch today)\" .-> FSYS\n    REG -- \"plots and dates\" --> DP\n    SUM -- \"damaged = leaves<br/>(unless already drought<br/>or non_drought)\" --> DP\n\n    classDef grey fill:#EEF3F8,stroke:#7B8CA3,color:#0B2540\n    class SRC1,SRC2,REG,FI,PSH,FG,FSYS,OBS,EVT,SUM,RP,RT,DP,DSYS,DS grey\n    style R fill:#F7F9FB,stroke:#7B8CA3\n    style F fill:#F7F9FB,stroke:#7B8CA3\n    style RN fill:#F7F9FB,stroke:#7B8CA3\n    style D fill:#F7F9FB,stroke:#7B8CA3\n";
 function addZoom(host){
   const svg=host.querySelector('svg'); if(!svg) return;
@@ -628,7 +637,7 @@ function renderDataFlowVendor(){ if(dfvDone) return; dfvDone=true; drawFlow('dfv
   const cluster=(x,y,w,h,t)=>{const g=mk('g',{class:'cluster'},gCl);mk('rect',{x,y,width:w,height:h},g);
     const l=mk('g',{class:'cluster-label'},g);const tx=mk('text',{x:x+26,y:y+26},l);tx.textContent=t;};
   cluster(-20,90,1620,590,'Phase 0 — Guard และ plan');
-  cluster(-30,705,1630,1190,'Phase 1 — Engine v2.3_local (ต่อจังหวัด-ปี)');
+  cluster(-30,705,1630,1190,'Phase 1 — Engine v2.4_local (ต่อจังหวัด-ปี)');
   cluster(-30,1930,1630,980,'Phase 2 — Validate และ sync');
 
   // nodes: id,type,cx,cy,class,lines
@@ -661,7 +670,7 @@ function renderDataFlowVendor(){ if(dfvDone) return; dfvDone=true; drawFlow('dfv
   const P=(id,s)=>{const n=N[id];return s==='t'?[n.cx,n.cy-n.h/2]:s==='b'?[n.cx,n.cy+n.h/2]:s==='l'?[n.cx-n.w/2,n.cy]:[n.cx+n.w/2,n.cy];};
 
   const SP=520,RT=1130,FR=1450;
-  node('TRIGGER','pill',SP,40,'ok',['Trigger · รันมือ (make run / run-all) หรือ Dagster ภายหลัง — ต่อจาก doae_preparation']);
+  node('TRIGGER','pill',SP,40,'ok',['Trigger · Dagster rnr_asset (doae_preparation → rnr → flood) หรือรันมือ (make run / delta)']);
   // Phase 0
   node('GUARD','dia',SP,180,'dec',['output root เป็นของ production / ของพี่?','(/fs2/geodata/rnr · 22_RNR_Pipeline/01_output)']);
   node('REFUSE','pill',RT,180,'rred',['ปฏิเสธ — PermissionError (ต้องใส่ --allow-prod-output)']);
@@ -670,9 +679,9 @@ function renderDataFlowVendor(){ if(dfvDone) return; dfvDone=true; drawFlow('dfv
   node('LOCKED','pill',RT,460,'skp',['ข้าม — มี process/เครื่องอื่นรันอยู่']);
   node('BUDGET','rect',SP,600,'dbs',['คำนวณงบเวลาต่อจังหวัด (ไม่ใช่ค่าคงที่)','โมเดลเวลา × จำนวนแถวรอบล่าสุด × safety × จำนวน jobs','เรียนรู้จาก logs/runtime_stats.jsonl · scale ไม่ต่ำกว่า 1']);
   // Phase 1
-  node('RUN','rect',SP,790,'ml',['รัน engine v2.3_local (subprocess · process group ของตัวเอง)','--province · --year · --out-root · --ndwi-root']);
+  node('RUN','rect',SP,790,'ml',['รัน engine v2.4_local (subprocess · process group ของตัวเอง)','--province · --year · --out-root · --ndwi-root']);
   node('WATCH','rect',RT,790,'amber',['ผู้เฝ้าเวลา: เกินงบ → ฆ่าทั้ง process group','retry 1 ครั้ง (งบ × 2) · ยังเกิน → failed (timeout)']);
-  node('FETCH','rect',SP,930,'dbs',['1. ดึง DOAE ผ่าน API 2 ครั้ง','geometry_type = parcel | buffer','buffer → ข้าวทั้งแปลง ไม่ตัดอะไร']);
+  node('FETCH','rect',SP,930,'dbs',['1. delta: เช็คทั้งจังหวัดด้วย fingerprint (พื้นที่ + จุดศูนย์กลางจากเซิร์ฟเวอร์)','ดึง geometry เฉพาะแปลงใหม่/เปลี่ยน (parcel | buffer) → แคชให้เอนจิน','buffer → ข้าวทั้งแปลง ไม่ตัดอะไร']);
   node('REGDB','cyl',RT,930,'dbs',['agriculturist_registration · API','base · อ่านอย่างเดียว']);
   node('WATER','rect',SP,1070,'dbs',['2. น้ำในแปลง parcel (water vector ∩ แปลง)','แยกเป็นบ่อ · น้ำ ≥ 15% หรือบ่อ ≥ 1 ไร่ → ตรวจ NDWI','น้ำ < 15% และบ่อ < 1 ไร่ → ตัดเลย']);
   node('NDWICHK','dia',SP,1220,'dec',['NDWI Feb median ≥ 0.2','ใน ≥ 2 จาก 3 ปี (2022–24)?']);
